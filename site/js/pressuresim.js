@@ -17,6 +17,38 @@ const MOUNTS = [
   ['site', 'At the vessel'],
   ['custom', 'At the height set below'],
 ];
+const EXAMPLES = [
+  {
+    id: 'hob-forgot',
+    label: 'HOB raised 30°, forgot to re-level',
+    state: { patient: 'vasoplegia', posture: 'hob30', site: 'radial', mount: 'bed', h: -20, zero: 0 },
+    note: 'The head of the bed rises to 30° while the transducer stays at supine bed height (20 cm below the heart). The monitor adds about 15 mmHg of saline column, making true hypotension look reassuring.',
+  },
+  {
+    id: 'dropped',
+    label: 'Transducer slipped 15 cm low',
+    state: { patient: 'septicCM', posture: 'supine', site: 'radial', mount: 'custom', h: -15, zero: 0 },
+    note: 'The patient stays supine, but the transducer drops 15 cm below the phlebostatic axis. The extra saline column adds 11 mmHg to the monitor reading and can hide a low MAP.',
+  },
+  {
+    id: 'too-high',
+    label: 'Transducer hung 15 cm high',
+    state: { patient: 'normal', posture: 'supine', site: 'radial', mount: 'custom', h: 15, zero: 0 },
+    note: 'With the transducer 15 cm above the heart, the monitor subtracts 11 mmHg. True aortic pressure is normal, yet the display suggests hypotension.',
+  },
+  {
+    id: 'sitting-leveled',
+    label: 'Sitting up, leveled to heart',
+    state: { patient: 'normal', posture: 'sitting', site: 'radial', mount: 'axis', h: 0, zero: 0 },
+    note: 'The radial artery sits 40 cm below the heart, so local pressure inside the wrist artery rises by about 31 mmHg from the blood column. Because the transducer is leveled to the heart, the saline column cancels almost all of that hydrostatic gain and the monitor still reports heart-level MAP.',
+  },
+  {
+    id: 'zero-drift',
+    label: 'Mis-zeroed CVP (+6 mmHg)',
+    state: { patient: 'hfref', posture: 'supine', site: 'ra', mount: 'axis', h: 0, zero: 6 },
+    note: 'The transducer height matches the heart, but a +6 mmHg zero offset shifts the reported right atrial pressure upward by 6 mmHg without any real change in filling pressure.',
+  },
+];
 const SYSTEMS = [
   ['good', 'Well tuned', 17.9, 0.65],
   ['bubble', 'Air bubble', 7.35, 0.36],
@@ -46,15 +78,36 @@ export function initPressure() {
 
   // ---------- panel 1: reference level and zero ----------
   const patSel = $('#pl-patient'), siteSel = $('#pl-site');
+  const postHost = $('#pl-posture'), mountHost = $('#pl-mount'), exHost = $('#pl-examples'), exNote = $('#pl-example-note');
   patSel.innerHTML = PATIENTS.map((id) => `<option value="${id}">${presetById(id).label}</option>`).join('');
   siteSel.innerHTML = SITES.map((s) => `<option value="${s.id}"${s.id === S.site ? ' selected' : ''}>${s.label}</option>`).join('');
-  seg($('#pl-posture'), POSTURES.map((p) => [p.id, p.label]), S.posture, (v) => { S.posture = v; level(); });
-  seg($('#pl-mount'), MOUNTS, S.mount, (v) => { S.mount = v; level(); });
-  patSel.onchange = () => { S.patient = patSel.value; level(); peepPanel(); };
-  siteSel.onchange = () => { S.site = siteSel.value; level(); };
-  $('#pl-height').oninput = (e) => { S.h = +e.target.value; S.mount = 'custom'; syncMount(); level(); };
-  $('#pl-zero').oninput = (e) => { S.zero = +e.target.value; level(); };
-  const syncMount = () => $('#pl-mount').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === S.mount)));
+  const clearExample = () => {
+    if (exHost) exHost.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    if (exNote) exNote.textContent = 'Pick a bedside scenario above, or adjust any control below to compare heart-level truth, local vessel pressure, and the monitor reading.';
+  };
+  seg(postHost, POSTURES.map((p) => [p.id, p.label]), S.posture, (v) => { S.posture = v; clearExample(); level(); });
+  seg(mountHost, MOUNTS, S.mount, (v) => { S.mount = v; clearExample(); level(); });
+  patSel.onchange = () => { S.patient = patSel.value; clearExample(); level(); peepPanel(); };
+  siteSel.onchange = () => { S.site = siteSel.value; clearExample(); level(); };
+  $('#pl-height').oninput = (e) => { S.h = +e.target.value; S.mount = 'custom'; syncMount(); clearExample(); level(); };
+  $('#pl-zero').oninput = (e) => { S.zero = +e.target.value; clearExample(); level(); };
+  const syncMount = () => mountHost.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === S.mount)));
+  const syncPosture = () => postHost.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === S.posture)));
+  if (exHost) {
+    seg(exHost, EXAMPLES.map((x) => [x.id, x.label]), '', (id) => {
+      const ex = EXAMPLES.find((x) => x.id === id); if (!ex) return;
+      Object.assign(S, ex.state);
+      patSel.value = S.patient;
+      siteSel.value = S.site;
+      $('#pl-zero').value = S.zero;
+      syncPosture();
+      syncMount();
+      if (exNote) exNote.textContent = ex.note;
+      level();
+      peepPanel();
+    });
+    clearExample();
+  }
 
   const body = (post, hSite, hTrans, siteLabel) => drawPatient($('#pl-body'), { post, siteId: S.site, hSite, hTrans, label: siteLabel });
 
@@ -65,14 +118,26 @@ export function initPressure() {
     $('#pl-height-v').textContent = `${f(hT)} cm`;
     $('#pl-zero-v').textContent = `${S.zero > 0 ? '+' : ''}${S.zero} mmHg`;
     const hS = siteHeight(S.site, post), site = SITES.find((s) => s.id === S.site);
+    const pHeart = site.kind === 'arterial' ? heart.map : heart.rap;
     const pIn = site.kind === 'arterial' ? arterialAt(heart, hS).map : venousAt(heart, hS);
-    const rd = reading(pIn, hS, hT, S.zero), err = rd - pIn;
+    const rd = reading(pIn, hS, hT, S.zero);
+    const errHeart = rd - pHeart;
+    const errVessel = rd - pIn;
+    const heightErr = -MMHG_CM.saline * hT;
     body(post, hS, hT, site.label);
     $('#pl-tiles').innerHTML = [
-      ['Pressure in the vessel', `${f(pIn)} mmHg`, site.kind === 'arterial' ? 'mean' : 'mean', false],
-      ['Reading', `${f(rd)} mmHg`, `${err >= 0 ? '+' : ''}${f(err, 1)} against the vessel`, Math.abs(err) >= 3],
-      ['Vertical distance', `${f(hS - hT)} cm`, 'vessel above (+) or below (−) the transducer', false],
+      ['Heart-level truth', `${f(pHeart)} mmHg`, site.kind === 'arterial' ? 'phlebostatic MAP target' : 'phlebostatic RAP target', false],
+      ['Monitor reading', `${f(rd)} mmHg`, `${errHeart >= 0 ? '+' : ''}${f(errHeart, 1)} vs heart-level truth`, Math.abs(errHeart) >= 3],
+      ['Local vessel pressure', `${f(pIn)} mmHg`, `inside ${site.label.toLowerCase()} (${errVessel >= 0 ? '+' : ''}${f(errVessel, 1)} to reading)`, false],
+      ['Transducer vs heart', `${hT > 0 ? '+' : ''}${f(hT)} cm`, `${heightErr >= 0 ? '+' : ''}${f(heightErr, 1)} mmHg from height; ${S.zero >= 0 ? '+' : ''}${S.zero} from zero`, Math.abs(hT) >= 4 || Math.abs(S.zero) >= 3],
     ].map(([k, v, sub, bad]) => `<div class="tile${bad ? ' off' : ''}"><div class="tile-v">${v}</div><div class="tile-k">${k} <span>${sub}</span></div></div>`).join('');
+    const sumEl = $('#pl-summary');
+    if (sumEl) {
+      const verdict = Math.abs(errHeart) < 2
+        ? `The monitor (${f(rd, 1)} mmHg) matches true heart-level pressure (${f(pHeart, 1)} mmHg) closely.`
+        : `The monitor (${f(rd, 1)} mmHg) is ${errHeart > 0 ? 'falsely high' : 'falsely low'} by ${f(Math.abs(errHeart), 1)} mmHg relative to true heart-level pressure (${f(pHeart, 1)} mmHg).`;
+      sumEl.textContent = `${verdict} Local pressure inside the ${site.label.toLowerCase()} is ${f(pIn, 1)} mmHg at ${f(hS)} cm relative to the heart.`;
+    }
     const rows = [['aorta', 'Aortic root (mean)'], ['brain', 'Circle of Willis (mean)'], ['radial', 'Radial artery (mean)'], ['foot', 'Dorsalis pedis (mean)'], ['ra', 'Right atrium'], ['footvein', 'Foot vein']].map(([id, label]) => {
       const h = siteHeight(id, post), k = SITES.find((s) => s.id === id).kind;
       const p = k === 'arterial' ? arterialAt(heart, h).map : venousAt(heart, h);
