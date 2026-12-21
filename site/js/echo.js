@@ -31,7 +31,7 @@ function screen(id, aspect = 0.42) {
   c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
   const g = c.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = '#05090A'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#111412'; g.fillRect(0, 0, w, h);
   return { c, g, w, h };
 }
 function rand(i) { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); }   // deterministic speckle
@@ -55,13 +55,13 @@ function ecg(g, x0, w, y, n) {
 }
 
 function scale(g, x, y0, h, vmax, step, unit) {
-  g.fillStyle = '#8FA39D'; g.font = '11px system-ui'; g.textAlign = 'right';
+  g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.textAlign = 'right';
   for (let v = 0; v <= vmax + 1e-9; v += step) { const y = y0 + (v / vmax) * h; g.fillText(`${v ? '-' : ''}${v}`, x, y + 4); g.fillRect(x + 2, y, 4, 1); }
   g.fillText(unit, x, y0 - 8);
 }
 
 // Pressure (or volume) curves drawn over an echo screen on the same time axis, with a right-hand scale.
-const OV = { vent: '#5FD0BD', art: '#E8B962', atr: '#A9BCF2' };
+const OV = { vent: '#74B0E4', art: '#EB9B52', atr: '#E08A74' };
 function overlay(g, x0, pw, top, h, curves, vmax, unit) {
   g.save();
   for (const { arr, color, dash } of curves) {
@@ -74,7 +74,7 @@ function overlay(g, x0, pw, top, h, curves, vmax, unit) {
   const gap = 12, widths = curves.map((c) => g.measureText(c.label).width);  // legend, right-aligned so it never clips
   let x = x0 + pw - 6 - widths.reduce((a, b) => a + b + gap, -gap);
   curves.forEach((c, k) => { g.fillStyle = c.color; g.fillText(c.label, x, top + 20); x += widths[k] + gap; });
-  g.fillStyle = '#8FA39D'; g.textAlign = 'right'; g.font = '10px system-ui';
+  g.fillStyle = '#8E9389'; g.textAlign = 'right'; g.font = '10px system-ui';
   for (const f of [0, 0.5, 1]) g.fillText(`${Math.round(vmax * f)}`, x0 + pw + 8, top + h - f * h + 3);
   g.fillText(unit, x0 + pw + 8, top + h / 2 + 15);
   g.restore();
@@ -88,7 +88,7 @@ function drawLVOT() {
   const { c, g, w, h } = screen('scr-lvot');
   const x0 = 44, pw = w - x0 - 10, base = 24, vmax = 2, ph = h - base - 46;
   const v = twoBeats(lvotV(), pw);
-  g.strokeStyle = '#3B4E48'; g.beginPath(); g.moveTo(x0, base); g.lineTo(x0 + pw, base); g.stroke();
+  g.strokeStyle = '#383E39'; g.beginPath(); g.moveTo(x0, base); g.lineTo(x0 + pw, base); g.stroke();
   for (let i = 0; i < pw; i++) {
     const d = (v[i] / vmax) * ph;
     if (d < 1) { if (rand(i) > 0.7) { g.fillStyle = 'rgba(200,220,215,0.15)'; g.fillRect(x0 + i, base + rand(i * 3) * ph, 1, 1); } continue; }
@@ -159,7 +159,7 @@ function drawTR() {
   const { c, g, w, h } = screen('scr-tr');
   const x0 = 44, pw = w - x0 - 10, base = 24, vmax = 5, ph = h - base - 46;
   const v = twoBeats(trV(), pw);
-  g.strokeStyle = '#3B4E48'; g.beginPath(); g.moveTo(x0, base); g.lineTo(x0 + pw, base); g.stroke();
+  g.strokeStyle = '#383E39'; g.beginPath(); g.moveTo(x0, base); g.lineTo(x0 + pw, base); g.stroke();
   for (let i = 0; i < pw; i++) {
     const d = (v[i] / vmax) * ph;
     for (let y = 0; y < d; y += 1.5) {                 // CW samples every velocity along the beam: filled envelope
@@ -220,7 +220,7 @@ function drawTAPSE() {
       g.fillStyle = `rgba(215,230,226,${a})`; g.fillRect(x0 + i, y, 1, 2);
     }
   }
-  g.fillStyle = '#8FA39D'; g.font = '11px system-ui'; g.textAlign = 'right';
+  g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.textAlign = 'right';
   for (let mm = 0; mm <= depth; mm += 10) g.fillText(`${mm}`, x0 - 6, top + mm * pxmm + 4);
   g.fillText('mm', x0 - 6, top - 4);
   if (st.ov.tap) {
@@ -260,7 +260,7 @@ function drawBar(r) {
   const x = (v) => l + Math.min(v, max) / max * pw;
   let s = `<rect x="${x(0)}" y="18" width="${x(0.19) - x(0)}" height="12" style="fill:var(--flag);opacity:.35"/>
     <rect x="${x(0.19)}" y="18" width="${x(0.32) - x(0.19)}" height="12" style="fill:var(--flag);opacity:.15"/>
-    <rect x="${x(0.32)}" y="18" width="${x(max) - x(0.32)}" height="12" style="fill:var(--mcw-green);opacity:.2"/>`;
+    <rect x="${x(0.32)}" y="18" width="${x(max) - x(0.32)}" height="12" style="fill:var(--trace-vol);opacity:.25"/>`;
   for (const [v, t] of [[0.19, '0.19'], [0.31, '0.31'], [0.36, '0.36']]) s += `<line x1="${x(v)}" x2="${x(v)}" y1="14" y2="34" style="stroke:var(--text-muted)"/><text x="${x(v)}" y="46" font-size="11" text-anchor="middle" style="fill:var(--text-muted)">${t}</text>`;
   if (r != null) s += `<path d="M${x(r)},18 l-6,-10 h12 z" style="fill:var(--text)"/>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
@@ -286,7 +286,7 @@ function drawRV() {
   const lx = w * 0.7, ly = 20, lw = w * 0.27, lh = h * 0.5;
   const vmx = Math.max(...R.rec.Vrv) * 1.1, pmx = Math.max(...R.rec.Prv) * 1.15;
   const X = (v) => lx + (v / vmx) * lw, Y = (p) => ly + lh - (p / pmx) * lh;
-  g.strokeStyle = '#2A3D37'; g.strokeRect(lx, ly, lw, lh);
+  g.strokeStyle = '#2B312C'; g.strokeRect(lx, ly, lw, lh);
   g.strokeStyle = OV.vent; g.lineWidth = 1.8; g.beginPath();
   for (let k = 0; k < n; k += 8) { k ? g.lineTo(X(R.rec.Vrv[k]), Y(R.rec.Prv[k])) : g.moveTo(X(R.rec.Vrv[k]), Y(R.rec.Prv[k])); }
   g.closePath(); g.stroke();
@@ -296,9 +296,9 @@ function drawRV() {
     g.fillStyle = OV.art; g.font = '10px system-ui'; g.fillText(lab, X(vv) + 5, Y(R.rec.Prv[k]) - 4);
   }
   dot(V, R.rec.Prv[i], '#fff', 4.5);
-  g.fillStyle = '#8FA39D'; g.font = '10px system-ui'; g.textAlign = 'left'; g.fillText('RV PV loop', lx + 4, ly + lh + 12);
+  g.fillStyle = '#8E9389'; g.font = '10px system-ui'; g.textAlign = 'left'; g.fillText('RV PV loop', lx + 4, ly + lh + 12);
   const ph = i / n;
-  g.fillStyle = '#8FA39D'; g.font = '12px system-ui'; g.textAlign = 'left';
+  g.fillStyle = '#8E9389'; g.font = '12px system-ui'; g.textAlign = 'left';
   g.fillText(`frame ${i + 1}/${n}`, 10, 18);
   ecg(g, 10, w - 20, h - 12, w);
   g.fillStyle = css('--mon-flag'); g.fillRect(10 + ph * (w - 20) / 2, h - 30, 2, 24);
@@ -467,7 +467,7 @@ function echoSpec(id) {
         async frame(g, t) {
           if (x.animated) st.frame = Math.min(n - 1, Math.floor((t / 4) / R.T * n));
           off = { c: cv, w: W }; x.draw(); off = null;
-          g.fillStyle = '#05090A'; g.fillRect(0, 0, W, H);
+          g.fillStyle = '#111412'; g.fillRect(0, 0, W, H);
           header(g, W, `${x.title} · ${label}`, x.animated ? `RV volume ${R.rec.Vrv[st.frame].toFixed(0)} mL` : 'model-generated');
           g.drawImage(cv, 0, top);
         },
@@ -484,7 +484,7 @@ export const _test = { LVOT_D, TAPSE_K };
 export function drawViews() {
   document.querySelectorAll('[data-view]').forEach((el) => {
     const k = el.dataset.view;
-    const hi = (name) => (name === 'rv' && (k === 'rv' || k === 'tap') ? 'stroke:var(--mon-current);stroke-width:2.5' : 'stroke:#6E817B;stroke-width:1.5');
+    const hi = (name) => (name === 'rv' && (k === 'rv' || k === 'tap') ? 'stroke:var(--mon-current);stroke-width:2.5' : 'stroke:#6E736B;stroke-width:1.5');
     const cursor = {
       lvot: '<line x1="80" y1="8" x2="83" y2="96" class="vc"/><rect x="78" y="92" width="10" height="5" class="vg"/>',
       tr: '<line x1="80" y1="8" x2="52" y2="112" class="vc"/>',
@@ -492,13 +492,13 @@ export function drawViews() {
       rv: '',
     }[k];
     el.innerHTML = `<svg viewBox="0 0 160 150" role="img" aria-label="Apical ${k === 'lvot' ? 'five' : 'four'}-chamber schematic">
-      <path d="M80,6 L8,138 Q80,158 152,138 Z" style="fill:#0E1A17;stroke:#22352F"/>
+      <path d="M80,6 L8,138 Q80,158 152,138 Z" style="fill:#161A17;stroke:#2B312C"/>
       <ellipse cx="57" cy="62" rx="19" ry="36" style="fill:none;${hi('rv')}"/>
       <ellipse cx="101" cy="60" rx="22" ry="40" style="fill:none;${hi('lv')}"/>
       <ellipse cx="55" cy="120" rx="19" ry="15" style="fill:none;${hi('ra')}"/>
       <ellipse cx="103" cy="120" rx="20" ry="15" style="fill:none;${hi('la')}"/>
-      ${k === 'lvot' ? '<path d="M78,100 Q80,118 82,135" style="fill:none;stroke:#6E817B;stroke-width:6;opacity:.6"/>' : ''}
+      ${k === 'lvot' ? '<path d="M78,100 Q80,118 82,135" style="fill:none;stroke:#6E736B;stroke-width:6;opacity:.6"/>' : ''}
       <text x="57" y="66" class="vt">RV</text><text x="101" y="64" class="vt">LV</text><text x="55" y="124" class="vt">RA</text><text x="103" y="124" class="vt">LA</text>
-      <path d="M72,2 h16 l-3,7 h-10 z" style="fill:#8FA39D"/>${cursor}</svg>`;
+      <path d="M72,2 h16 l-3,7 h-10 z" style="fill:#8E9389"/>${cursor}</svg>`;
   });
 }

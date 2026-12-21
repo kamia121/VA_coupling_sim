@@ -6,39 +6,51 @@
 <script>try{var t=localStorage.getItem('vac-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=Source+Serif+4:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&display=swap">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%232F6E66'/%3E%3Cpath d='M8 24 V10 L24 8 V22 Z' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='2' fill='%23174D82'/%3E%3Cpath d='M7 23 C11 23,19 22,25 18 C26 14,25 9,21 8 C15 8,9 11,7 17 Z' fill='none' stroke='%23FCFBF7' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='21' cy='8' r='2.3' fill='%23D95426'/%3E%3C/svg%3E">
 <title>Ventricular–Arterial Coupling</title>
 <meta name="description" content="Teaching simulator for left ventricular–arterial and right ventricular–pulmonary arterial coupling, with echocardiographic and pulmonary artery catheter correlates.">
 </head>
 <body>
 <main>
-  <section class="hero monitor">
+  <section class="hero">
     <div class="hero-text">
+      <p class="kicker">Hemodynamic simulation &amp; tutorial</p>
       <h1>Ventricular–arterial coupling</h1>
-      <p>Learn what a pressure–volume loop shows, change one part of the circulation, and follow the consequences from the model to the bedside. Each lesson begins with the physiology and then asks you to predict and inspect a response.</p>
-      <div class="btn-row"><a class="btn primary" href="learn.html">Start with the concepts</a><a class="btn ghost" href="guide.html">Guided practice</a></div>
+      <p class="hero-lede">Learn what a pressure–volume loop shows, change one part of the circulation, and follow the consequences from the model to the bedside. Each lesson begins with the physiology and then asks you to predict and inspect a response.</p>
+      <div class="btn-row"><a class="btn primary" href="learn.html">Start with the concepts &rarr;</a><a class="btn ghost" href="guide.html">Guided practice</a></div>
     </div>
-    <svg id="hero-loop" aria-hidden="true"></svg>
+    <div class="hero-plate">
+      <div class="plate-head">
+        <span class="plate-num">PLATE 01</span>
+        <span class="plate-status">Live model</span>
+      </div>
+      <svg id="hero-loop" aria-hidden="true"></svg>
+    </div>
   </section>
 
+  <div class="section-rule">
+    <h2>Modules</h2>
+    <span class="rule-meta">14 workspaces</span>
+  </div>
+
   <div class="grid cols-3">
-    <a class="card link-card" href="learn.html"><h3>Concepts</h3><p>Begin with the loop, then learn what Ees and Ea describe, what their ratio can tell you, and where the simple picture has limits.</p></a>
-    <a class="card link-card" href="guide.html"><h3>Guided practice</h3><p>Predict a change, try it in the simulator, read the response, and connect it to measurements available at the bedside.</p></a>
-    <a class="card link-card" href="advanced.html"><h3>Advanced</h3><p>The pericardium, septal interdependence, atrial waves, relaxation, force–frequency, baroreflex, coronary perfusion, and valve lesions, each shown with the mechanism on and off.</p></a>
-    <a class="card link-card" href="interfaces.html"><h3>Interfaces</h3><p>Shock as uncoupling at four interfaces, from the LV and the arteries through the microcirculation and venous return to the RV and the pulmonary artery, with bedside calculators.</p></a>
-    <a class="card link-card" href="simulator.html"><h3>Simulator</h3><p>Drag the loop, give fluid, vasopressors, inotropes, or pulmonary vasodilators, and replay each change step by step.</p></a>
-    <a class="card link-card" href="shock.html"><h3>Shock lab</h3><p>Run a patient in shock on an accelerated clock, give infusions, fluid and blood, and follow the monitor, the four interfaces, oxygen transport and the loops.</p></a>
-    <a class="card link-card" href="diastolic.html"><h3>Diastolic lab</h3><p>Follow LV diastolic dysfunction from normal to grade IV on the Doppler echo, and see in a virtual cohort how each grade tolerates fluid, diuresis, afterload and atrial fibrillation.</p></a>
-    <a class="card link-card" href="icu.html"><h3>ICU diastology</h3><p>Color M-mode flow propagation velocity and E/Vp against E/e′ as estimates of LA pressure in septic, dilated and restrictive ventricles, including when annular velocities cannot be recorded.</p></a>
-    <a class="card link-card" href="scenarios.html"><h3>Scenarios</h3><p>HFpEF, HFrEF, septic shock, compensated and decompensated PAH, acute PE, and combined pre- and post-capillary PH, each with its mechanism and the management evidence.</p></a>
-    <a class="card link-card" href="echo.html"><h3>Echo lab</h3><p>Learn how coupling is estimated by echo, then trace an LVOT VTI, measure the TR velocity and TAPSE, and mark RV volumes, and compare each result with the catheter values.</p></a>
-    <a class="card link-card" href="pac.html"><h3>PA catheter</h3><p>Float a catheter through each chamber, read the atrial waves and the PAWP, recognize common artifacts, and calculate PVR, compliance, PAPi, and single-beat Ees/Ea.</p></a>
-    <a class="card link-card" href="pressure.html"><h3>Pressure lab</h3><p>How the reference level, the zero, PEEP and the catheter system change the pressure a monitor reports.</p></a>
-    <a class="card link-card" href="pericard.html"><h3>Pericardial lab</h3><p>Tamponade, constriction and restriction on one circulation, under a spontaneous or positive-pressure breath.</p></a>
-    <a class="card link-card" href="references.html"><h3>References</h3><p>Every source, with links to PubMed and to the DOI.</p></a>
+    <a class="card link-card" href="learn.html"><span class="card-idx">01</span><h3>Concepts</h3><p>Begin with the loop, then learn what Ees and Ea describe, what their ratio can tell you, and where the simple picture has limits.</p></a>
+    <a class="card link-card" href="guide.html"><span class="card-idx">02</span><h3>Guided practice</h3><p>Predict a change, try it in the simulator, read the response, and connect it to measurements available at the bedside.</p></a>
+    <a class="card link-card" href="advanced.html"><span class="card-idx">03</span><h3>Advanced</h3><p>The pericardium, septal interdependence, atrial waves, relaxation, force–frequency, baroreflex, coronary perfusion, and valve lesions, each shown with the mechanism on and off.</p></a>
+    <a class="card link-card" href="interfaces.html"><span class="card-idx">04</span><h3>Interfaces</h3><p>Shock as uncoupling at four interfaces, from the LV and the arteries through the microcirculation and venous return to the RV and the pulmonary artery, with bedside calculators.</p></a>
+    <a class="card link-card" href="simulator.html"><span class="card-idx">05</span><h3>Simulator</h3><p>Drag the loop, give fluid, vasopressors, inotropes, or pulmonary vasodilators, and replay each change step by step.</p></a>
+    <a class="card link-card" href="shock.html"><span class="card-idx">06</span><h3>Shock lab</h3><p>Run a patient in shock on an accelerated clock, give infusions, fluid and blood, and follow the monitor, the four interfaces, oxygen transport and the loops.</p></a>
+    <a class="card link-card" href="diastolic.html"><span class="card-idx">07</span><h3>Diastolic lab</h3><p>Follow LV diastolic dysfunction from normal to grade IV on the Doppler echo, and see in a virtual cohort how each grade tolerates fluid, diuresis, afterload and atrial fibrillation.</p></a>
+    <a class="card link-card" href="icu.html"><span class="card-idx">08</span><h3>ICU diastology</h3><p>Color M-mode flow propagation velocity and E/Vp against E/e′ as estimates of LA pressure in septic, dilated and restrictive ventricles, including when annular velocities cannot be recorded.</p></a>
+    <a class="card link-card" href="scenarios.html"><span class="card-idx">09</span><h3>Scenarios</h3><p>HFpEF, HFrEF, septic shock, compensated and decompensated PAH, acute PE, and combined pre- and post-capillary PH, each with its mechanism and the management evidence.</p></a>
+    <a class="card link-card" href="echo.html"><span class="card-idx">10</span><h3>Echo lab</h3><p>Learn how coupling is estimated by echo, then trace an LVOT VTI, measure the TR velocity and TAPSE, and mark RV volumes, and compare each result with the catheter values.</p></a>
+    <a class="card link-card" href="pac.html"><span class="card-idx">11</span><h3>PA catheter</h3><p>Float a catheter through each chamber, read the atrial waves and the PAWP, recognize common artifacts, and calculate PVR, compliance, PAPi, and single-beat Ees/Ea.</p></a>
+    <a class="card link-card" href="pressure.html"><span class="card-idx">12</span><h3>Pressure lab</h3><p>How the reference level, the zero, PEEP and the catheter system change the pressure a monitor reports.</p></a>
+    <a class="card link-card" href="pericard.html"><span class="card-idx">13</span><h3>Pericardial lab</h3><p>Tamponade, constriction and restriction on one circulation, under a spontaneous or positive-pressure breath.</p></a>
+    <a class="card link-card" href="references.html"><span class="card-idx">14</span><h3>References</h3><p>Every source, with links to PubMed and to the DOI.</p></a>
   </div>
 
   <div class="prose">

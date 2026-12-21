@@ -5,7 +5,7 @@ import { svgEl } from './plot.js';
 
 const SC = 1.55;                     // pixels per cm
 const W = 440, H = 300;
-const SKIN = '#B9A99A', SKIN_DARK = '#9C8D80', GOWN = '#6F8F8A', BED = '#2A3B36', LINE = '#9DB3AB';
+const SKIN = '#B9A99A', SKIN_DARK = '#9C8D80', GOWN = '#5E748A', BED = '#2B312C', LINE = '#9FA39A';
 
 export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
   svg.innerHTML = '';
@@ -46,7 +46,7 @@ export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
   cap(P(2), P(50), 15, GOWN);
   cap(P(50), P(60), 5.3, SKIN);
   const head = P(BODY.hipToBrain + 1, 0);
-  if (!standing) { const pil = P(BODY.hipToBrain + 1, -9); el('ellipse', { cx: pil[0], cy: pil[1], rx: 9 * SC, ry: 13 * SC, fill: '#D8E2DF', transform: `rotate(${(-post.angle).toFixed(0)} ${pil[0]} ${pil[1]})` }); }
+  if (!standing) { const pil = P(BODY.hipToBrain + 1, -9); el('ellipse', { cx: pil[0], cy: pil[1], rx: 9 * SC, ry: 13 * SC, fill: '#E9E6DD', transform: `rotate(${(-post.angle).toFixed(0)} ${pil[0]} ${pil[1]})` }); }
   el('circle', { cx: head[0], cy: head[1], r: 10.8 * SC, fill: SKIN });
   const hairC = [head[0] - nrm[0] * 3.5 * SC, head[1] - nrm[1] * 3.5 * SC];
   el('circle', { cx: hairC[0], cy: hairC[1], r: 9.4 * SC, fill: '#5C4B3F' });
@@ -67,8 +67,8 @@ export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
   const hh = mk.aorta;
   el('path', { d: `M${hh[0]} ${hh[1] + 9} C${hh[0] - 15} ${hh[1] - 2} ${hh[0] - 8} ${hh[1] - 13} ${hh[0]} ${hh[1] - 5} C${hh[0] + 8} ${hh[1] - 13} ${hh[0] + 15} ${hh[1] - 2} ${hh[0]} ${hh[1] + 9}Z`, fill: '#C9514B', stroke: '#8E2F2B', 'stroke-width': 1 });
   // level of the heart
-  el('line', { x1: 14, y1: heartY, x2: 330, y2: heartY, stroke: '#4CB5A3', 'stroke-dasharray': '5 4', 'stroke-width': 1.2 });
-  el('text', { x: 16, y: heartY - 5, fill: '#4CB5A3', 'font-size': 13 }).textContent = 'Level of the heart';
+  el('line', { x1: 14, y1: heartY, x2: 330, y2: heartY, stroke: '#73A8DC', 'stroke-dasharray': '5 4', 'stroke-width': 1.2 });
+  el('text', { x: 16, y: heartY - 5, fill: '#73A8DC', 'font-size': 13 }).textContent = 'Level of the heart';
   for (const s of SITES) {
     const p = mk[s.id], on = s.id === siteId;
     el('circle', { cx: p[0], cy: p[1], r: on ? 6.5 : 3.2, fill: on ? '#FFFFFF' : 'none', stroke: s.kind === 'arterial' ? '#E5736C' : '#6FA8DC', 'stroke-width': on ? 3 : 1.5 });
@@ -79,8 +79,8 @@ export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
   const px = 372, ty = yOf(hTrans);
   el('line', { x1: px, y1: 12, x2: px, y2: H - 6, stroke: LINE, 'stroke-width': 3, 'stroke-linecap': 'round' });
   el('line', { x1: px - 22, y1: H - 6, x2: px + 22, y2: H - 6, stroke: LINE, 'stroke-width': 3, 'stroke-linecap': 'round' });
-  el('rect', { x: px - 15, y: ty - 10, width: 30, height: 20, rx: 4, fill: '#E9F2EF', stroke: '#2F6E66', 'stroke-width': 2 });
-  el('circle', { cx: px, cy: ty, r: 3.5, fill: '#2F6E66' });
+  el('rect', { x: px - 15, y: ty - 10, width: 30, height: 20, rx: 4, fill: '#F4F1E9', stroke: '#174D82', 'stroke-width': 2 });
+  el('circle', { cx: px, cy: ty, r: 3.5, fill: '#174D82' });
   el('path', { d: `M${vp[0]} ${vp[1]} C${vp[0] + 60} ${vp[1]} ${px - 70} ${ty} ${px - 15} ${ty}`, fill: 'none', stroke: '#E8C96A', 'stroke-width': 1.8 });
   const bx = px - 38, y1 = yOf(hSite), y2 = ty;
   if (Math.abs(y1 - y2) > 3) {
@@ -90,6 +90,6 @@ export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
     const t = el('text', { x: bx - 6, y: (y1 + y2) / 2 + 4, fill: '#E8C96A', 'font-size': 13, 'text-anchor': 'end' });
     t.textContent = `${Math.abs(hSite - hTrans).toFixed(0)} cm`;
   }
-  const lab = el('text', { x: vp[0] - 12, y: vp[1] + 22, fill: '#E9F2EF', 'font-size': 13, 'text-anchor': 'end' });
+  const lab = el('text', { x: vp[0] - 12, y: vp[1] + 22, fill: '#F4F1E9', 'font-size': 13, 'text-anchor': 'end' });
   lab.textContent = label;
 }

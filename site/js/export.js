@@ -49,9 +49,9 @@ export function svgCapture(svg, hide = '.handle') {
 
 // ---------- composing helpers for page renderers ----------
 export function header(g, W, title, right, colors = {}) {
-  g.fillStyle = colors.text || '#E6EFEC'; g.font = '600 22px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = colors.text || '#ECE9E1'; g.font = '600 22px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   g.fillText(title, 20, 36);
-  if (right) { g.fillStyle = colors.muted || '#A7B8B2'; g.font = '15px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(right, W - 20, 36); g.textAlign = 'left'; }
+  if (right) { g.fillStyle = colors.muted || '#9FA39A'; g.font = '15px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(right, W - 20, 36); g.textAlign = 'left'; }
 }
 export const even = (v) => Math.ceil(v / 2) * 2;
 
@@ -135,16 +135,16 @@ async function writePptx(spec, job, gif) {
   pptx.layout = 'LAYOUT_WIDE';                                    // 13.33 × 7.5 in
   pptx.title = spec.title;
   const s = pptx.addSlide();
-  s.background = { color: 'FFFFFF' };
-  s.addText(spec.title, { x: 0.5, y: 0.25, w: 12.33, h: 0.6, fontFace: 'Calibri', fontSize: 26, bold: true, color: '0E2B73', margin: 0 });
-  s.addShape(pptx.ShapeType.rect, { x: 0.5, y: 0.9, w: 1.4, h: 0.06, fill: { color: '2F6E66' }, line: { color: '2F6E66' } });
+  s.background = { color: 'FCFBF7' };
+  s.addText(spec.title, { x: 0.5, y: 0.25, w: 12.33, h: 0.6, fontFace: 'Georgia', fontSize: 24, bold: false, color: '202421', margin: 0 });
+  s.addShape(pptx.ShapeType.rect, { x: 0.5, y: 0.9, w: 1.4, h: 0.04, fill: { color: 'D95426' }, line: { color: 'D95426' } });
   const boxW = 12.33, boxH = 5.35, a = job.H / job.W;
   const w = Math.min(boxW, boxH / a), h = w * a;
   s.addImage({ data: (await toDataUrl(gif)).replace(/^data:/, ''), x: 0.5 + (boxW - w) / 2, y: 1.1, w, h, altText: spec.caption });
-  s.addText(spec.caption, { x: 0.5, y: 6.5, w: 12.33, h: 0.45, fontFace: 'Calibri', fontSize: 13, color: '333333', margin: 0, valign: 'top' });
+  s.addText(spec.caption, { x: 0.5, y: 6.5, w: 12.33, h: 0.45, fontFace: 'Calibri', fontSize: 13, color: '202421', margin: 0, valign: 'top' });
   s.addText([{ text: 'Model output from the VA Coupling Simulator, not patient data. Open this state: ', options: {} },
     { text: 'link', options: { hyperlink: { url: location.href } } }],
-  { x: 0.5, y: 7.0, w: 12.33, h: 0.3, fontFace: 'Calibri', fontSize: 10, color: '666666', margin: 0 });
+  { x: 0.5, y: 7.0, w: 12.33, h: 0.3, fontFace: 'Calibri', fontSize: 10, color: '686C65', margin: 0 });
   s.addNotes(`${spec.caption}\n\n${spec.notes || ''}\n\nSource: ${location.href}`.trim());
   await pptx.writeFile({ fileName: `${spec.file}.pptx` });
 }

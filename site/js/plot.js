@@ -47,19 +47,19 @@ export function drawPlot(svg, spec) {
 
   for (const t of niceTicks(spec.x.min, spec.x.max, spec.xTicks ?? 6)) {
     el('line', { x1: sx(t), x2: sx(t), y1: m.t, y2: m.t + ph, style: 'stroke:var(--grid)' }, g);
-    const tx = el('text', { x: sx(t), y: m.t + ph + 16, 'text-anchor': 'middle', style: 'fill:var(--axis)' }, g);
+    const tx = el('text', { x: sx(t), y: m.t + ph + 16, 'text-anchor': 'middle', style: 'fill:var(--axis);font-family:"IBM Plex Mono",ui-monospace,monospace' }, g);
     tx.textContent = t;
   }
   for (const t of niceTicks(spec.y.min, spec.y.max, spec.yTicks ?? 5)) {
     el('line', { x1: m.l, x2: m.l + pw, y1: sy(t), y2: sy(t), style: 'stroke:var(--grid)' }, g);
-    const ty = el('text', { x: m.l - 6, y: sy(t) + 4, 'text-anchor': 'end', style: 'fill:var(--axis)' }, g);
+    const ty = el('text', { x: m.l - 6, y: sy(t) + 4, 'text-anchor': 'end', style: 'fill:var(--axis);font-family:"IBM Plex Mono",ui-monospace,monospace' }, g);
     ty.textContent = t;
   }
-  el('line', { x1: m.l, x2: m.l + pw, y1: m.t + ph, y2: m.t + ph, style: 'stroke:var(--axis)' }, g);
-  el('line', { x1: m.l, x2: m.l, y1: m.t, y2: m.t + ph, style: 'stroke:var(--axis)' }, g);
-  const xl = el('text', { x: m.l + pw / 2, y: H - 6, 'text-anchor': 'middle', style: 'fill:var(--text)', 'font-size': 13 }, g);
+  el('line', { x1: m.l, x2: m.l + pw, y1: m.t + ph, y2: m.t + ph, style: 'stroke:var(--axis);stroke-width:1.1' }, g);
+  el('line', { x1: m.l, x2: m.l, y1: m.t, y2: m.t + ph, style: 'stroke:var(--axis);stroke-width:1.1' }, g);
+  const xl = el('text', { x: m.l + pw / 2, y: H - 6, 'text-anchor': 'middle', style: 'fill:var(--text-muted);font-family:"IBM Plex Mono",ui-monospace,monospace', 'font-size': 11.5 }, g);
   xl.textContent = spec.x.label;
-  const yl = el('text', { x: 14, y: m.t + ph / 2, 'text-anchor': 'middle', transform: `rotate(-90 14 ${m.t + ph / 2})`, style: 'fill:var(--text)', 'font-size': 13 }, g);
+  const yl = el('text', { x: 14, y: m.t + ph / 2, 'text-anchor': 'middle', transform: `rotate(-90 14 ${m.t + ph / 2})`, style: 'fill:var(--text-muted);font-family:"IBM Plex Mono",ui-monospace,monospace', 'font-size': 11.5 }, g);
   yl.textContent = spec.y.label;
 
   const plotG = el('g', { 'clip-path': `url(#${clipId})` }, svg);
