@@ -181,10 +181,10 @@ export function initPressure() {
     const T = beat.length * dt, pts = (w, k) => w.map((v, i) => [(i * dt) * (k ?? 1), v]);
     const wave = pts(beat).concat(pts(beat).map(([x, y]) => [x + T, y])), repw = pts(rep).concat(pts(rep).map(([x, y]) => [x + T, y]));
     drawPlot($('#pl-wave'), { width: 560, height: 260, x: { min: 0, max: 2 * T, label: 'Time, s' }, y: { min: 40, max: Math.ceil((Math.max(t0.sbp, t1.sbp) + 10) / 20) * 20, label: 'mmHg' },
-      series: [{ points: wave, color: 'var(--mon-axis)', width: 1.6 }, { points: repw, color: 'var(--mon-art, #3fbf6f)', width: 2 }], title: 'Arterial pressure at the tip and as reported' });
+      series: [{ points: wave, color: 'var(--mon-axis)', width: 1.6 }, { points: repw, color: 'var(--mon-art, #6FB59E)', width: 2 }], title: 'Arterial pressure at the tip and as reported' });
     const ft = flushTest(S.fn, S.z), cut = Math.min(ft.t.length, Math.round(0.4 / (ft.t[1])));
     drawPlot($('#pl-flush'), { width: 560, height: 260, x: { min: 0, max: 0.4, label: 'Time after the flush, s' }, y: { min: 0, max: 320, label: 'mmHg' },
-      series: [{ points: [[0, 90], [0.4, 90]], color: 'var(--mon-axis)', dash: '4 3', width: 1.2 }, { points: ft.t.slice(0, cut).map((t, i) => [t, ft.y[i]]), color: 'var(--mon-art, #3fbf6f)', width: 2 }], title: 'Fast-flush test' });
+      series: [{ points: [[0, 90], [0.4, 90]], color: 'var(--mon-axis)', dash: '4 3', width: 1.2 }, { points: ft.t.slice(0, cut).map((t, i) => [t, ft.y[i]]), color: 'var(--mon-art, #6FB59E)', width: 2 }], title: 'Fast-flush test' });
     const d = (a, b) => `${b - a >= 0 ? '+' : ''}${f(b - a, 1)}`;
     $('#pl-dyn-table tbody').innerHTML = [['Systolic, mmHg', t0.sbp, t1.sbp], ['Diastolic, mmHg', t0.dbp, t1.dbp], ['Mean, mmHg', t0.map, t1.map]]
       .map(([k, a, b]) => `<tr><td>${k}</td><td class="num">${f(a, 1)}</td><td class="num">${f(b, 1)}</td><td class="num">${d(a, b)}</td></tr>`).join('') +

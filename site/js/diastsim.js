@@ -137,7 +137,7 @@ function screen(id, aspect = 0.4) {
   c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
   const g = c.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = '#05090A'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#111412'; g.fillRect(0, 0, w, h);
   return { c, g, w, h };
 }
 // Spectral display: velocity (cm/s) above (+) and below (−) a baseline, with a bright modal envelope.
@@ -168,8 +168,8 @@ function tdiSpectrum(g, x0, pw, yb, pxPerCm, v) {
   }
 }
 function axes(g, x0, pw, yb, pxPerCm, lo, hi, step, label) {
-  g.strokeStyle = '#3B4E48'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, yb); g.lineTo(x0 + pw, yb); g.stroke();
-  g.fillStyle = '#8FA39D'; g.font = '11px system-ui'; g.textAlign = 'right';
+  g.strokeStyle = '#383E39'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, yb); g.lineTo(x0 + pw, yb); g.stroke();
+  g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.textAlign = 'right';
   for (let v = lo; v <= hi + 1e-9; v += step) { const y = yb - v * pxPerCm; g.fillText(String(v), x0 - 6, y + 4); g.fillRect(x0 - 4, y, 4, 1); }
   g.textAlign = 'left'; g.fillText(label, 6, 14);
 }
@@ -180,7 +180,7 @@ function ecgRow(g, x0, pw, y, s) {
   g.stroke();
 }
 function mark(g, x, y, text, above = true) {
-  g.fillStyle = '#E8B962'; g.font = '600 12px system-ui'; g.textAlign = 'center';
+  g.fillStyle = '#EB9B52'; g.font = '600 12px system-ui'; g.textAlign = 'center';
   g.fillText(text, x, above ? y - 6 : y + 16);
 }
 function peakIdx(v, from, to, sign = 1) {
@@ -494,7 +494,7 @@ function echoSpec() {
       return {
         W, H, duration: 1,
         async frame(gx) {
-          gx.fillStyle = '#05090A'; gx.fillRect(0, 0, W, H);
+          gx.fillStyle = '#111412'; gx.fillRect(0, 0, W, H);
           header(gx, W, `${g.short} · ${what}`, 'model-generated');
           y = top; cvs.forEach((cv, i) => { gx.drawImage(cv, 0, y); y += hs[i] + 6; });
         },
@@ -541,11 +541,11 @@ function drawMinis() {
     const w = Math.floor(c.parentElement.clientWidth || 160), h = Math.round(w * 0.62), dpr = window.devicePixelRatio || 1;
     c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
     const gx = c.getContext('2d'); gx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    gx.fillStyle = '#05090A'; gx.fillRect(0, 0, w, h);
+    gx.fillStyle = '#111412'; gx.fillRect(0, 0, w, h);
     const yb = h - 8, px = (h - 26) / 140, n = w - 8, m = r.rec.t.length;
     const v = Array.from({ length: n }, (_, i) => r.rec.Qmv[Math.floor(i / n * m)] / MV_AREA);
     spectrum(gx, 4, n, yb, px, v);
-    gx.fillStyle = '#D5E2DE'; gx.font = '600 12px system-ui'; gx.textAlign = 'left'; gx.fillText(gr.short, 6, 15);
+    gx.fillStyle = '#ECE9E1'; gx.font = '600 12px system-ui'; gx.textAlign = 'left'; gx.fillText(gr.short, 6, 15);
     c.nextElementSibling.textContent = `E/A ${f2(e.EA)} · DT ${Number.isFinite(e.DT) ? f0(e.DT) + ' ms' : '–'} · e′ ${f1(e.ep)}`;
   });
 }

@@ -78,7 +78,7 @@ function drawMonitor(tEnd, target) {
   }
   const b = st.beat, o = st.pt.out;
   const src = target || reduce ? scrollFill(tEnd) : sweepFill(tEnd);
-  g.fillStyle = '#05090A'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#111412'; g.fillRect(0, 0, w, h);
   const narrow = w < 560;
   const numW = narrow ? 0 : Math.max(170, w * 0.26);
   const traceH = narrow ? h * 0.58 : h;
@@ -97,7 +97,7 @@ function drawMonitor(tEnd, target) {
     const top = 6 + i * rh, bot = top + rh - 6;
     const Y = k === 'ecg' ? (v) => (top + bot) / 2 - v * rh / 40 : (v) => bot - ((v - scale[k][0]) / (scale[k][1] - scale[k][0])) * (bot - top);
     const a = src.buf[k];
-    g.strokeStyle = '#16251F'; g.lineWidth = 1;
+    g.strokeStyle = '#1E2420'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(x0, bot); g.lineTo(x0 + pw, bot); g.stroke();
     g.strokeStyle = col[k]; g.lineWidth = k === 'ecg' ? 1.3 : 1.8; g.lineJoin = 'round'; g.beginPath();
     let pen = false;
@@ -126,10 +126,10 @@ function drawMonitor(tEnd, target) {
     ['ART', `${o.sbp.toFixed(0)}/${o.dbp.toFixed(0)}`, `(${o.map.toFixed(0)})`, col.abp],
     ...(st.showPA ? [['PA', `${o.pasp.toFixed(0)}/${o.padp.toFixed(0)}`, `(${o.mpap.toFixed(0)})`, col.pa]] : []),
     ['CVP', o.cvp.toFixed(0), 'mmHg', col.cvp],
-    ['CO', o.co.toFixed(1), `CI ${o.ci.toFixed(1)}`, '#D5E2DE'],
-    ['ScvO₂', (o.svo2 * 100).toFixed(0), '%', '#A9BCF2'],
-    ['Lactate', o.lac.toFixed(1), 'mmol/L', '#E8B962'],
-    ['CRT', o.crt.toFixed(1), 's', '#E8B962'],
+    ['CO', o.co.toFixed(1), `CI ${o.ci.toFixed(1)}`, '#ECE9E1'],
+    ['ScvO₂', (o.svo2 * 100).toFixed(0), '%', '#E08A74'],
+    ['Lactate', o.lac.toFixed(1), 'mmol/L', '#EB9B52'],
+    ['CRT', o.crt.toFixed(1), 's', '#EB9B52'],
   ];
   if (narrow) {
     const cols = 4, cw = w / cols, top = traceH + 4, ch = (h - top) / Math.ceil(nums.length / cols);
@@ -137,7 +137,7 @@ function drawMonitor(tEnd, target) {
       const x = (i % cols) * cw + 8, y = top + Math.floor(i / cols) * ch;
       g.fillStyle = c; g.font = '11px system-ui'; g.textAlign = 'left'; g.fillText(k, x, y + 13);
       g.font = `600 ${Math.min(22, cw / 4.6)}px system-ui`; g.fillText(v, x, y + 13 + Math.min(24, ch * 0.45));
-      g.font = '10px system-ui'; g.fillStyle = '#7E918B'; g.fillText(u, x, y + 13 + Math.min(38, ch * 0.72));
+      g.font = '10px system-ui'; g.fillStyle = '#8E9389'; g.fillText(u, x, y + 13 + Math.min(38, ch * 0.72));
     });
   } else {
     const x = w - numW, rH = (h - 8) / nums.length;
@@ -145,7 +145,7 @@ function drawMonitor(tEnd, target) {
       const y = 4 + i * rH;
       g.fillStyle = c; g.font = '12px system-ui'; g.textAlign = 'left'; g.fillText(k, x, y + 14);
       g.font = `600 ${Math.min(26, rH * 0.62)}px system-ui`; g.textAlign = 'right'; g.fillText(v, w - 10, y + rH * 0.72);
-      g.font = '10px system-ui'; g.fillStyle = '#7E918B'; g.fillText(u, w - 10, y + rH * 0.98);
+      g.font = '10px system-ui'; g.fillStyle = '#8E9389'; g.fillText(u, w - 10, y + rH * 0.98);
     });
   }
   g.textAlign = 'left';
@@ -389,7 +389,7 @@ function monitorSpec() {
         W, H, duration,
         async frame(g, t) {
           drawMonitor(t0 + t, { g: cg, w: W, h });
-          g.fillStyle = '#05090A'; g.fillRect(0, 0, W, H);
+          g.fillStyle = '#111412'; g.fillRect(0, 0, W, H);
           header(g, W, `${sc.label}`, `t = ${hm(st.pt.t)}`);
           g.drawImage(c, 0, top);
         },

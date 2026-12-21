@@ -46,14 +46,23 @@ function header() {
   const h = document.createElement('header');
   h.className = 'site-header';
   h.innerHTML = `<div class="inner">
-    <a class="brand" href="index.html">Ventricular–Arterial Coupling<small>Simulation and tutorial · LV and RV</small></a>
+    <a class="brand" href="index.html">
+      <span class="brand-row">
+        <span class="brand-text">Ventricular–Arterial Coupling</span>
+        <svg class="wordmark-pv" width="46" height="20" viewBox="0 0 46 20" aria-hidden="true">
+          <line x1="0" y1="18" x2="46" y2="18" stroke="var(--rule)" stroke-width="1" />
+          <path d="M 8 15 C 12 15, 22 14, 34 11 C 36 8, 37 5, 34 4 C 26 4, 15 6, 10 10 C 8 12, 7 14, 8 15 Z" fill="none" stroke="var(--trace-paw)" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <small>Simulation and tutorial · LV and RV</small>
+    </a>
     <nav class="nav" aria-label="Main">${PAGES.map(([href, label]) =>
       `<a href="${href}"${href === cur ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     <button class="theme-btn" type="button" aria-label="Toggle light or dark theme"></button>
   </div>`;
   document.body.prepend(h);
   const btn = h.querySelector('.theme-btn');
-  const label = () => { btn.textContent = currentTheme() === 'dark' ? 'Light mode' : 'Dark mode'; };
+  const label = () => { btn.textContent = currentTheme() === 'dark' ? 'Light' : 'Dark'; };
   btn.addEventListener('click', () => {
     const next = currentTheme() === 'dark' ? 'light' : 'dark';
     applyTheme(next); store('vac-theme', next); label();

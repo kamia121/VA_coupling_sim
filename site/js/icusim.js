@@ -91,7 +91,7 @@ export function initIcu() {
     const tLo = F.t0 - 0.02, tHi = F.T, xLo = -MM.laDepth, xHi = F.L;
     const pw = W - M.l - M.r, ph = H - M.t - M.b;
     const px = (t) => M.l + ((t - tLo) / (tHi - tLo)) * pw, py = (x) => M.t + ph - ((x - xLo) / (xHi - xLo)) * ph;
-    g.fillStyle = '#05090A'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#111412'; g.fillRect(0, 0, W, H);
     const img = g.createImageData(pw, ph);
     for (let j = 0; j < ph; j++) {
       const x = xHi - (j / ph) * (xHi - xLo);
@@ -108,7 +108,7 @@ export function initIcu() {
     }
     g.putImageData(img, M.l, M.t);
     // axes
-    g.strokeStyle = '#2A3D37'; g.fillStyle = '#8FA39D'; g.font = '11px system-ui'; g.lineWidth = 1;
+    g.strokeStyle = '#2B312C'; g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.lineWidth = 1;
     g.textAlign = 'right';
     for (let x = 0; x <= xHi + 1e-9; x += 2) { const y = py(x); g.fillText(`${x}`, M.l - 6, y + 4); g.beginPath(); g.moveTo(M.l - 3, y); g.lineTo(M.l, y); g.stroke(); }
     g.save(); g.translate(14, M.t + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('Distance from the mitral tips toward the apex, cm', 0, 0); g.restore();
@@ -116,7 +116,7 @@ export function initIcu() {
     for (let t = F.t0; t <= tHi + 1e-9; t += 0.1) { const x = px(t); g.fillText(`${Math.round((t - F.t0) * 1000)}`, x, H - M.b + 16); g.beginPath(); g.moveTo(x, H - M.b); g.lineTo(x, H - M.b + 3); g.stroke(); }
     g.fillText('Time from aortic valve closure, ms', M.l + pw / 2, H - 4);
     // mitral plane
-    g.strokeStyle = '#7E918B'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(M.l, py(0)); g.lineTo(M.l + pw, py(0)); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = '#8E9389'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(M.l, py(0)); g.lineTo(M.l + pw, py(0)); g.stroke(); g.setLineDash([]);
     // fitted slope of the first aliasing contour
     const pts = contour(F, N), slope = fitSlope(pts);
     if (S.show && pts.length >= 5) {
