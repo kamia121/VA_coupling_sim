@@ -161,8 +161,8 @@ details.panel summary { cursor: pointer; font-weight: 600; }
 .monitor svg { width: 100%; height: auto; display: block; touch-action: none; }
 .mon-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mon-head h2 { color: var(--mon-text); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-.hint-line { font-size: 0.8rem; color: var(--mon-axis); margin: 6px 0 0; }
-.hint-line b { color: var(--mon-current); font-weight: 600; }
+.hint-line { font-size: 0.8rem; color: var(--text-muted); margin: 6px 0 0; }
+.hint-line b { color: var(--series-current); font-weight: 600; }
 
 .phase { display: flex; gap: 6px; flex-wrap: wrap; font-size: 0.78rem; }
 .phase .ph-name { color: var(--mon-current); font-weight: 600; min-width: 11em; }
@@ -214,6 +214,10 @@ details.panel summary { cursor: pointer; font-weight: 600; }
 .seg { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .seg button { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.78rem; background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-radius: 0; padding: 4px 11px; cursor: pointer; transition: border-color 0.12s, background 0.12s, color 0.12s; }
 .seg button[aria-pressed="true"] { background: var(--trace-paw); border-color: var(--trace-paw); color: var(--on-accent); }
+/* Controls and links on the dark monitor panels, which stay dark in the light theme. */
+.monitor .seg button:not([aria-pressed="true"]) { color: var(--mon-text); border-color: var(--mon-border); }
+.monitor .seg button:not([aria-pressed="true"]):hover { border-color: var(--mon-current); }
+.monitor a { color: var(--mon-current); }
 .seg.stack { flex-direction: column; align-items: flex-start; }
 .seg.stack button { border-radius: 0; text-align: left; }
 .cases { margin: 8px 0 18px; }

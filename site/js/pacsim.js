@@ -483,7 +483,7 @@ function draw(tEnd, target) {
     g.font = '12px system-ui'; g.textAlign = 'left';
     g.fillStyle = 'rgba(5,9,10,0.8)'; g.fillRect(lx - 4, top + 2, 128, 34);
     g.fillStyle = '#E8D35F'; g.fillText('— PAWP (catheter)', lx, top + 14);
-    g.fillStyle = '#E08A74'; g.fillText('— true LA pressure', lx, top + 30);
+    g.fillStyle = '#A9BCF2'; g.fillText('— true LA pressure', lx, top + 30);
   }
   if (st.pos === 'wedge' && st.showLVEDP && !(st.quiz.on && !st.quiz.revealed)) lvedpLine(g, Y, x0, pw);
   if (st.pos === 'wedge') {                                            // West zone of the tip
@@ -635,7 +635,7 @@ function zonePanel() {
     1: 'Alveolar pressure exceeds even the pulmonary arterial pressure at the tip. The tip reads alveolar pressure throughout, with no a or v waves and a large swing with each breath.',
   }[z.ee];
   const brk = st.resp !== 'none' && z.peak !== z.ee ? ` During each breath the tip passes into zone ${z.peak}.` : '';
-  box.innerHTML = `<p><b style="color:${ZONE_COLOR[z.ee]}">West zone ${z.ee}</b> at end-expiration, with the tip ${where} and PEEP ${st.peep} cmH₂O. ${text}${brk}</p>`
+  box.innerHTML = `<p><b>West zone ${z.ee}</b> at end-expiration, with the tip ${where} and PEEP ${st.peep} cmH₂O. ${text}${brk}</p>`
     + `<table class="data metrics"><tbody><tr><td>PAWP read at end-expiration</td><td class="num cur">${f0(pawp)}</td></tr><tr><td>True mean LA pressure</td><td class="num">${f0(laTrue)}</td></tr><tr><td>PADP</td><td class="num">${f0(padp)}</td></tr></tbody></table>`
     + (pawp > padp + 0.5 ? '<p>A PAWP above the PADP is a sign that the tip is not in zone 3.</p>' : '');
 }
