@@ -74,6 +74,12 @@ export const NORMAL = Object.freeze({
   // ventricle fills and returns with early filling, when e′ is recorded, so venous inflow falls to a minimum at
   // mitral valve opening without reversing (Appleton 1997).
   baseTrack: 0,
+  // pcdAtrial (opt-in, 0 to 1; undefined = off): the share of the change in ventricular volume since the QRS that
+  // the pericardium over the atria follows. A single pericardial pressure set by total heart volume is the
+  // tamponade case, in which fluid carries every change of ventricular volume to the atria: pericardial pressure
+  // then falls as the ventricles eject and rises as they fill, so venous return is systolic. Without an effusion
+  // the pericardium over an atrium follows that atrium and does not slacken as the ventricles eject (Goto 1990).
+  // At the QRS the two pressures are equal, so all four chambers share the restraint at end-diastole.
   cBulge: 6,          // mL of leaflet displacement into the atrium while the valve is closed
   cP: 1,              // mmHg gradient that half-saturates the bulge
   cFade: 30,          // mL ejected over which the bulge gives way to the AV-plane descent
@@ -258,6 +264,16 @@ function pressures(s, e, ea, p, ctx) {
   // pleural pressure (opt-in) surrounds the heart and the pulmonary vessels but not the systemic ones: the
   // mean offset p.ppl plus the breath ctx.pplT, which changes within the beat
   const ppl = (p.ppl || 0) + (ctx.pplT || 0), Pth = Ppcd + ppl;
+  // PthA surrounds the atria. With pcdAtrial it is the pericardial pressure of a heart in which the ventricles
+  // have moved from their reference volume by that share of their actual change. The reference is the
+  // ventricular volume at the QRS, reached from that of the beat before over 50 ms (ctx.tb is the time since
+  // the QRS), so it does not step at the QRS of an irregular rhythm.
+  let PthA = Pth;
+  if (p.pericardium && p.pcdAtrial !== undefined && ctx.vL0 != null) {
+    const ed = ctx.vL0 + ctx.vR0, carry = ctx.vL0p + ctx.vR0p - ed;
+    const ref = carry ? ed + carry * Math.exp(-(ctx.tb || 0) / 0.05) : ed;
+    PthA = pericardialP(s[6] + s[7] + ref - p.pcdAtrial * (ref - s[0] - s[3]) + p.pcdFluid, p) + ppl;
+  }
   const Plv = wallP(s[0] - Vspt, e, lvEes, p.lvV0, p.lvA, p.lvBeta) + Pth;
   const Prv = wallP(s[3] + Vspt, e, rvEes, p.rvV0, p.rvA, p.rvBeta) + Pth;
   const Psa = s[1] / p.cSys, Psv = s[2] / p.cSv;
@@ -277,7 +293,7 @@ function pressures(s, e, ea, p, ctx) {
     const refR = ctx.vR0 + w * (ctx.vR0p - ctx.vR0), refL = ctx.vL0 + w * (ctx.vL0p - ctx.vL0);
     VraE -= p.baseAlpha * eB * (refR - s[3]);
     VlaE -= p.baseAlpha * eB * (refL - s[0]);
-    const gR = Prv - (Era * (VraE - p.raV0) + Pth), gL = Plv - (Ela * (VlaE - p.laV0) + Pth);
+    const gR = Prv - (Era * (VraE - p.raV0) + PthA), gL = Plv - (Ela * (VlaE - p.laV0) + PthA);
     // the bulge starts with ventricular contraction and gives way to the AV-plane descent once the
     // ventricle has ejected cFade mL, so the c wave is followed by the x descent
     const fE = Math.min(1, e / 0.05);
@@ -285,14 +301,14 @@ function pressures(s, e, ea, p, ctx) {
     if (gR > 0) VraE += fR * p.cBulge * gR / (gR + p.cP);
     if (gL > 0) VlaE += fL * p.cBulge * gL / (gL + p.cP);
   }
-  const Pra = Era * (VraE - p.raV0) + Pth;
+  const Pra = Era * (VraE - p.raV0) + PthA;
   let Pla, Rint = 0;
   if (p.laPiso > 0 || p.laKej > 0) {
     const st = VlaE - p.laV0, x = (p.laEmax - p.laEmin) * st;
     const act = ea * (p.laPiso > 0 && x > 0 ? p.laPiso * Math.tanh(x / p.laPiso) : x);
-    Pla = p.laEmin * st + act + Pth;
+    Pla = p.laEmin * st + act + PthA;
     if (p.laKej > 0 && act > 0) Rint = p.laKej * act;
-  } else Pla = Ela * (VlaE - p.laV0) + Pth;
+  } else Pla = Ela * (VlaE - p.laV0) + PthA;
   const Qao = valveFlow(Plv - Psa, p.zcAo, seriesArea(p.avArea, lvotArea(s[0], e, p)));   // aortic valve + Zc (+ stenotic or dynamic LVOT orifice)
   const Qar = leak(Psa - Plv, p.arEroa);                 // aortic regurgitation
   // Mitral inflow (+ Bernoulli orifice when mvArea > 0). With inertance the flow is the state s[8] and its
@@ -369,7 +385,8 @@ function simulateBeat(s0, p, act, T, dt, record, ctx) {
   let prev = null;
   // ctx.pplFn(t) is the pleural pressure from the breath at absolute time t (s); ctx.t0 is the time of this
   // beat's QRS. It is set before every evaluation, so the breath varies within the beat as well as between beats.
-  const breath = (tt) => { if (ctx.pplFn) ctx.pplT = ctx.pplFn(ctx.t0 + tt); if (ctx.palvFn) ctx.palvT = ctx.palvFn(ctx.t0 + tt); };
+  // ctx.tb is the time since the QRS, for the atrial pericardial reference.
+  const breath = (tt) => { ctx.tb = tt; if (ctx.pplFn) ctx.pplT = ctx.pplFn(ctx.t0 + tt); if (ctx.palvFn) ctx.palvT = ctx.palvFn(ctx.t0 + tt); };
   for (let i = 0; i < n; i++) {
     const t = i * dt;
     const e0 = act.e(t), a0 = act.a(t);
