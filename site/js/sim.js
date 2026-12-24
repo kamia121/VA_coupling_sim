@@ -22,7 +22,7 @@ const SLIDERS = [
   S({ group: 'lv', key: 'lvEes', label: 'LV Ees (contractility)', unit: 'mmHg/mL', min: 0.3, max: 7, step: 0.05, range: [1.2, 3.0],
     hint: 'Ees is the slope of the ESPVR; normal controls had 2.1 ± 0.9 mmHg/mL (Kawaguchi 2003).' }),
   S({ group: 'lv', key: 'lvBeta', label: 'LV diastolic stiffness β', unit: '1/mL', min: 0.012, max: 0.07, step: 0.001, digits: 3,
-    hint: 'β is the exponent of the EDPVR, and a higher value indicates a stiffer chamber, as in HFpEF or hypertrophy.' }),
+    hint: 'β determines how steeply the end-diastolic pressure–volume relation (EDPVR) rises. Increasing β raises end-diastolic pressure at a given filling volume and represents the greater chamber stiffness seen in HFpEF or ventricular hypertrophy.' }),
   S({ group: 'lv', key: 'lvV0', label: 'LV V₀ (ESPVR intercept)', unit: 'mL', min: 0, max: 100, step: 1, digits: 0, advanced: true,
     hint: 'A larger value shifts the ESPVR to the right, as in a dilated ventricle.' }),
 

@@ -43,6 +43,8 @@ const st = {
 };
 let R = null, R0 = null, beat = null, ev = null, evs = null, BREATH = 4, TB = 1;   // TB: length of the beat cycle as sampled
 let lastY = null;                                          // screen mapping of the last tip-view frame (for the quiz)
+const beatListeners = [];                                  // called after each new beat (the cardiac output panel)
+export const onBeat = (fn) => beatListeners.push(fn);
 
 // ---------- atrial waves ----------
 // Every atrial wave comes from the model (engine.js): the a wave from atrial contraction, the c wave
@@ -121,6 +123,7 @@ function buildBeat() {
   beat = { n, ra: cat.ra, rv: cat.rv, pa: cat.pa, wedge, la, parts };
   TB = n / FS;                        // length of the cycle (one beat except in AF)
   setBreath();
+  beatListeners.forEach((fn) => fn());
 }
 // The beat containing sample k of the cycle.
 function partAt(k) {

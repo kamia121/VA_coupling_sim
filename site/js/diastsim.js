@@ -6,7 +6,7 @@
 // The text page sends a question's case to an open simulator window on a BroadcastChannel; when none
 // answers, the link opens the simulator in a named window with the case in the URL hash.
 import { simulate, NORMAL, pvRelations } from './engine.js';
-import { GRADES, MV_AREA, CUT, LAP_WET, SURGE, SBT, VENT, ISCHEMIA, COURSE, BSA, CONSEQ, solveCond, readout, condParams, consequences } from './diastcore.js';
+import { GRADES, MV_AREA, CUT, CUT25, LAP_WET, SURGE, SBT, VENT, ISCHEMIA, VALSALVA, COURSE, BSA, CONSEQ, solveCond, readout, condParams, consequences, lapAf2025 } from './diastcore.js';
 import { QUESTIONS } from './diastquiz.js';
 import { COHORT } from './diastdata.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
@@ -16,7 +16,7 @@ import { addExport, header, even } from './export.js';
 const $ = (s) => document.querySelector(s);
 const GCOL = ['var(--g0)', 'var(--g1)', 'var(--g2)', 'var(--g3)', 'var(--g4)'];
 const ROMAN = GRADES.map((g) => g.roman);
-const st = { g: 2, vol: 0, svrX: 1, surge: false, breath: 'spont', ischemia: false, rhythm: 'sinus', afRate: 110, base: [], cur: null, curSol: null, timer: null };
+const st = { g: 2, vol: 0, svrX: 1, surge: false, breath: 'spont', ischemia: false, valsalva: false, rhythm: 'sinus', afRate: 110, base: [], cur: null, curSol: null, timer: null };
 
 // ---------- live patient ----------
 function baseline(g) {
@@ -32,6 +32,7 @@ function cond() {
   if (st.svrX !== 1 || st.surge) { c.svrX = st.svrX; if (st.surge) c.recruit = SURGE.recruit; }
   if (st.breath !== 'spont') c.breath = st.breath;
   if (st.ischemia) c.ischemia = 1;
+  if (st.valsalva) c.valsalva = 1;
   if (st.rhythm === 'af') { c.rhythm = 'af'; c.afRate = st.afRate; }
   return c;
 }
@@ -67,7 +68,7 @@ function tiles() {
     <div class="tile-d">${Math.abs(d) >= 0.05 ? sgn(d, Math.abs(d) < 10 ? f1 : f0) : '&nbsp;'}</div></div>`).join('');
   // what has been done to the patient, since the controls scroll out of view
   const parts = [st.vol ? `${st.vol > 0 ? '+' : '−'}${Math.abs(st.vol)} mL` : '', st.svrX !== 1 ? `SVR × ${st.svrX.toFixed(2)}` : '',
-    st.surge ? 'surge' : '', st.breath === 'vent' ? 'ventilator' : st.breath === 'sbt' ? 'breathing trial' : '', st.ischemia ? 'ischemia' : '', st.rhythm === 'af' ? `AF ${st.afRate}/min` : ''].filter(Boolean);
+    st.surge ? 'surge' : '', st.breath === 'vent' ? 'ventilator' : st.breath === 'sbt' ? 'breathing trial' : '', st.ischemia ? 'ischemia' : '', st.valsalva ? 'Valsalva' : '', st.rhythm === 'af' ? `AF ${st.afRate}/min` : ''].filter(Boolean);
   $('#cond-sum').innerHTML = parts.length ? `Now: ${parts.join(' · ')}<span class="g-long"> · change from as found below each value</span>` : 'As found';
 }
 
@@ -206,20 +207,46 @@ function drawMitral() {
   if (iE >= 0 && !merged) mark(g, x0 + iE, yb - s.v[iE] * px, 'E');
   if (st.rhythm !== 'af') { const iA = peakIdx(s.v.map((v, i) => (i < n0 && aOn[i] >= 0.02 ? v : 0)), 0, n0); if (iA >= 0 && s.v[iA] > 5) mark(g, x0 + iA, yb - s.v[iA] * px, merged ? 'E+A' : 'A'); }
 }
-// Lateral annular tissue Doppler. The shape of each wave follows the model (s′ with aortic flow, e′ and a′
-// with early and atrial mitral flow); the e′ peak is scaled from τ and a′ from the atrial filling volume.
+// Lateral annular tissue Doppler. The annulus is carried by long-axis shortening and lengthening, so the
+// velocity follows the rate of change of LV volume: toward the apex while the ventricle ejects (s′, above
+// the baseline) and back toward the atrium while it fills (e′ and a′, below it). The e′ amplitude comes
+// from the model of annular velocity in diastcore.js (relaxation and lengthening load) and a′ from the
+// volume the atrium moves. Two features the flow waveform cannot give are drawn on top. The onset of e′
+// lags the onset of mitral inflow, by an interval that lengthens as relaxation slows (Rivas-Gotz 2003);
+// the lag here is scaled from τ and is illustrative. Each isovolumic period carries a short biphasic
+// deflection as the walls change shape at constant volume, which is why the recording crosses the baseline
+// twice between s′ and e′ rather than running flat.
+const TDI = { lagPerMs: 0.5, isoV: 3.2, isoDur: 0.055 };
+function annulusTrace(b, e) {
+  const { Qao, Qmv, aAct, t } = b.rec, n = t.length, dt = b.dt;
+  const qa = Math.max(1, ...Qao);
+  const eMax = Math.max(1, ...Qmv.map((q, i) => (aAct[i] < 0.02 ? q : 0)));
+  const aMax = Math.max(1, ...Qmv.map((q, i) => (aAct[i] >= 0.02 ? q : 0)));
+  const sp = 9 * Math.sqrt(b.lv.fwdSV / NORM.lv.fwdSV);     // s′ with the volume ejected
+  const lag = Math.round(Math.max(0, TDI.lagPerMs * (e.tauMs - 36)) / 1000 / dt);
+  const v = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const j = Math.max(0, i - lag);
+    v[i] = (Qao[i] > 0 ? sp * Qao[i] / qa : 0)
+      - (aAct[j] < 0.02 ? e.ep * Qmv[j] / eMax : (e.ap || 0) * Qmv[j] / aMax);
+  }
+  // isovolumic deflections: one biphasic pair as the aortic valve opens and one as it closes
+  const biphasic = (i0, amp) => {
+    const m = Math.round(TDI.isoDur / dt);
+    for (let k = 0; k < m; k++) { const i = i0 + k; if (i >= 0 && i < n) v[i] += amp * Math.sin(2 * Math.PI * k / m); }
+  };
+  let iAVO = -1, iAVC = -1;
+  for (let i = 0; i < n; i++) { if (iAVO < 0 && Qao[i] > 0) iAVO = i; if (Qao[i] > 0) iAVC = i; }
+  if (iAVO > 0) biphasic(iAVO - Math.round(TDI.isoDur / dt), TDI.isoV);
+  if (iAVC > 0) biphasic(iAVC, -TDI.isoV);
+  return v;
+}
 function drawTDI() {
   const { g, w, h } = screen('scr-tdi');
   const x0 = 40, pw = w - x0 - 10, yb = 26 + (h - 70) * 0.45, vmax = 16, px = (h - 70) * 0.5 / vmax;
   const e = st.cur.echo, sw = sweep();
-  const shape = (b) => {
-    const { Qao, Qmv, aAct } = b.rec;
-    const qa = Math.max(...Qao), eMax = Math.max(1, ...Qmv.map((q, i) => (aAct[i] < 0.02 ? q : 0))), aMax = Math.max(1, ...Qmv.map((q, i) => (aAct[i] >= 0.02 ? q : 0)));
-    const sp = 9 * Math.sqrt(b.lv.fwdSV / NORM.lv.fwdSV);
-    return (i) => (Qao[i] > 0 ? sp * Qao[i] / qa : 0) - (aAct[i] < 0.02 ? e.ep * Qmv[i] / eMax : (e.ap || 0) * Qmv[i] / aMax);
-  };
   const cache = new Map();
-  const s = sample(sw, pw, (b, i) => { if (!cache.has(b)) cache.set(b, shape(b)); return cache.get(b)(i); });
+  const s = sample(sw, pw, (b, i) => { if (!cache.has(b)) cache.set(b, annulusTrace(b, e)); return cache.get(b)[i]; });
   axes(g, x0, pw, yb, px, -vmax, vmax, 8, 'Lateral mitral annulus, tissue Doppler (cm/s)');
   tdiSpectrum(g, x0, pw, yb, px, s.v);
   ecgRow(g, x0, pw, h - 14, s);
@@ -255,19 +282,32 @@ function echoTable() {
     ['Deceleration time', Number.isFinite(e.DT) ? `${f0(e.DT)} ms` : 'E–A fused', null],
     ['IVRT', `${f0(e.IVRT)} ms`, null],
     ['Lateral e′', `${f1(e.ep)} cm/s`, e.ep < CUT.ep ? `< ${CUT.ep}` : null],
+    ['Septal e′', `${f1(e.epSept)} cm/s`, e.epSept <= CUT25.epSept ? `≤ ${CUT25.epSept}` : null],
+    ['Average e′', `${f1(e.epAvg)} cm/s`, e.epAvg <= CUT25.epAvg ? `≤ ${CUT25.epAvg}` : null],
     ['Lateral E/e′', f1(e.Eep), e.Eep > CUT.Eep ? `> ${CUT.Eep}` : null],
+    ['Average E/e′', f1(e.EepAvg), e.EepAvg >= CUT25.EepAvg ? `≥ ${CUT25.EepAvg}` : null],
     ['Peak TR velocity', `${f2(e.TRv)} m/s`, e.TRv > CUT.TR ? `> ${CUT.TR}` : null],
     ['LA volume index', `${f0(e.LAVI)} mL/m²`, e.LAVI > CUT.LAVI ? `> ${CUT.LAVI}` : null],
-    ['Pulmonary vein S/D', e.SD > 4 ? 'D wave absent' : f2(e.SD), e.SD < 1 ? '< 1' : null],
+    ['LA reservoir strain', `${f0(e.LARS)}%`, e.LARS <= CUT25.LARS ? `≤ ${CUT25.LARS}%` : null],
+    ['Pulmonary vein S/D', e.SD > 4 ? 'D wave absent' : f2(e.SD), e.SD <= CUT25.SD ? `≤ ${CUT25.SD}` : null],
+    ['Ar − A duration', af ? '–' : `${f0(e.arMinusA)} ms`, !af && e.arMinusA >= 30 ? '≥ 30 ms' : null],
+    ...(e.Lwave > 1 && !af ? [['Mid-diastolic L wave', `${f0(e.Lwave)} cm/s`, e.Lwave >= 50 ? '≥ 50' : null]] : []),
   ];
   const why = af ? 'In AF the pattern cannot be graded' : 'With E and A merged into one wave, the pattern cannot be graded by E/A';
   const verdict = af || e.merged
     ? `${why}; ${e.lapHigh ? 'two or more supporting criteria are consistent with a raised LA pressure.' : 'the supporting criteria are not consistent with a raised LA pressure.'}`
     : e.grade === 0 ? 'Normal diastolic function.' : e.grade === 1 ? 'Grade I: impaired relaxation, normal LA pressure.'
       : e.grade === 2 ? 'Grade II: raised LA pressure (pseudonormal).' : 'Grade III: restrictive filling, raised LA pressure.';
+  const af25 = af ? lapAf2025(e) : null;
+  const n1 = af ? af25.afCriteria.filter(Boolean).length : 0;
+  const v25 = af
+    ? `Atrial fibrillation algorithm, primary findings present: ${n1} of 4${n1 === 2 ? `; secondary findings present: ${af25.afSecond.filter(Boolean).length} of the 2 the model has (it has no body mass index)` : ''}. ${af25.afLap === 'raised' ? 'LA pressure is raised' : af25.afLap === 'normal' ? 'LA pressure is normal' : 'LA pressure is indeterminate'}.`
+    : e.merged ? 'E and A form one wave, so the pattern is not graded.'
+      : `Mean LA pressure ${e.lap25 === 'raised' ? 'is raised' : 'is normal'} (${e.route25}); ${e.grade25 === 0 ? 'normal diastolic function' : `grade ${['', 'I', 'II', 'III'][e.grade25]}`}.`;
   $('#echo-table').innerHTML = `<table class="data metrics"><tbody>${rows.map(([k, v, fl]) => `<tr class="${fl ? 'flag' : ''}"><td>${k}</td><td class="num cur">${v}${fl ? ' *' : ''}</td></tr>`).join('')}
     <tr class="key"><td>E/e′ estimate of PAWP (1.24·E/e′ + 1.9)</td><td class="num">${f0(e.pcwpNagueh)} mmHg</td></tr>
     <tr class="key"><td>Model mean LA pressure</td><td class="num">${f0(st.cur.LAP)} mmHg</td></tr></tbody></table>
+    <p class="interp"><b>ASE 2025 update:</b> ${v25}</p>
     <p class="interp"><b>ASE/EACVI 2016 algorithm:</b> ${verdict}${!af && !e.merged && e.fused ? ' A includes early inflow still running at the onset of atrial contraction (E–A fusion).' : ''}</p>`;
 }
 
@@ -285,7 +325,7 @@ function drawLive() {
   $('#af-v').textContent = `${st.afRate}/min`;
   $('#af-row').hidden = st.rhythm !== 'af';
   $('#grade-text').innerHTML = `<p>${GRADES[st.g].text}</p>`;
-  history.replaceState(null, '', `#${setupHash({ g: st.g, vol: st.vol, svrX: st.svrX, surge: st.surge, breath: st.breath, ischemia: st.ischemia, rhythm: st.rhythm, afRate: st.afRate })}`);
+  history.replaceState(null, '', `#${setupHash({ g: st.g, vol: st.vol, svrX: st.svrX, surge: st.surge, breath: st.breath, ischemia: st.ischemia, valsalva: st.valsalva, rhythm: st.rhythm, afRate: st.afRate })}`);
 }
 
 // ---------- cohort ----------
@@ -478,13 +518,13 @@ function downloadCSV() {
 // ---------- export: the three echo screens as one slide ----------
 function echoSpec() {
   const g = GRADES[st.g], c = cond();
-  const what = [st.vol ? `${st.vol > 0 ? '+' : ''}${st.vol} mL` : '', st.svrX !== 1 ? `SVR × ${st.svrX}` : '', st.surge ? 'sympathetic surge' : '', st.breath === 'vent' ? 'positive-pressure ventilation' : st.breath === 'sbt' ? 'spontaneous breathing trial' : '', st.ischemia ? 'myocardial ischemia' : '', st.rhythm === 'af' ? `AF ${st.afRate}/min` : ''].filter(Boolean).join(', ') || 'as found';
+  const what = [st.vol ? `${st.vol > 0 ? '+' : ''}${st.vol} mL` : '', st.svrX !== 1 ? `SVR × ${st.svrX}` : '', st.surge ? 'sympathetic surge' : '', st.breath === 'vent' ? 'positive-pressure ventilation' : st.breath === 'sbt' ? 'spontaneous breathing trial' : '', st.ischemia ? 'myocardial ischemia' : '', st.valsalva ? 'Valsalva strain' : '', st.rhythm === 'af' ? `AF ${st.afRate}/min` : ''].filter(Boolean).join(', ') || 'as found';
   const e = st.cur.echo;
   return {
     file: `va-coupling-diastolic-${g.key}`,
     title: `Diastolic function · ${g.short} · ${what}`,
     caption: `Model-generated mitral inflow, lateral annular tissue Doppler and pulmonary venous flow for ${g.label.toLowerCase()} (${what}). E ${f0(e.E)} cm/s${st.rhythm === 'af' ? '' : e.merged ? ', E and A merged' : `, A ${f0(e.A)} cm/s, E/A ${f2(e.EA)}`}, DT ${Number.isFinite(e.DT) ? f0(e.DT) + ' ms' : 'not measurable'}, lateral e′ ${f1(e.ep)} cm/s, E/e′ ${f1(e.Eep)}; model LA pressure ${f0(st.cur.LAP)} mmHg.`,
-    notes: `Cardiac output ${f1(st.cur.CO)} L/min, MAP ${f0(st.cur.MAP)} mmHg, LVEDP ${f0(st.cur.EDP)} mmHg, mPAP ${f0(st.cur.mPAP)} mmHg. e′ is scaled from the fitted τ, not simulated. Conditions: ${JSON.stringify(c)}.`,
+    notes: `Cardiac output ${f1(st.cur.CO)} L/min, MAP ${f0(st.cur.MAP)} mmHg, LVEDP ${f0(st.cur.EDP)} mmHg, mPAP ${f0(st.cur.mPAP)} mmHg. e′ is calculated from the fitted τ and the LV transmural pressure at mitral valve opening, not simulated. Conditions: ${JSON.stringify(c)}.`,
     async prepare() {
       const W = 1100, top = 56, cvs = ['mv', 'tdi', 'pv'].map(() => document.createElement('canvas'));
       const draw = [drawMitral, drawTDI, drawPV];
@@ -590,6 +630,7 @@ function setupHash(su) {
   if (su.surge) q.push('surge=1');
   if (su.breath && su.breath !== 'spont') q.push(`breath=${su.breath}`);
   if (su.ischemia) q.push('isch=1');
+  if (su.valsalva) q.push('vals=1');
   if (su.rhythm === 'af') q.push('rhythm=af', `rate=${su.afRate ?? 110}`);
   return q.join('&');
 }
@@ -597,7 +638,7 @@ function parseHash(h) {
   const m = Object.fromEntries(h.replace(/^#/, '').split('&').filter(Boolean).map((kv) => kv.split('=')));
   const g = m.g ?? m.grade;
   if (g == null) return null;
-  return { g: Math.max(0, Math.min(4, +g || 0)), vol: +m.vol || 0, svrX: +m.svr || 1, surge: m.surge === '1', breath: m.breath === 'vent' || m.breath === 'sbt' ? m.breath : m.sbt === '1' ? 'sbt' : 'spont', ischemia: m.isch === '1',
+  return { g: Math.max(0, Math.min(4, +g || 0)), vol: +m.vol || 0, svrX: +m.svr || 1, surge: m.surge === '1', breath: m.breath === 'vent' || m.breath === 'sbt' ? m.breath : m.sbt === '1' ? 'sbt' : 'spont', ischemia: m.isch === '1', valsalva: m.vals === '1',
     rhythm: m.rhythm === 'af' ? 'af' : 'sinus', afRate: +m.rate || 110 };
 }
 // the breathing control: its buttons and the line that states what the chosen state does
@@ -611,8 +652,8 @@ function syncBreath() {
   $('#breath-t').textContent = BREATH_TEXT[st.breath];
 }
 function applySetup(su) {
-  Object.assign(st, { g: su.g, vol: su.vol ?? 0, svrX: su.svrX ?? 1, surge: !!su.surge, breath: su.breath ?? 'spont', ischemia: !!su.ischemia, rhythm: su.rhythm ?? 'sinus', afRate: su.afRate ?? 110 });
-  $('#vol').value = st.vol; $('#svr').value = st.svrX; $('#afrate').value = st.afRate; $('#surge').checked = st.surge; $('#isch').checked = st.ischemia; syncBreath();
+  Object.assign(st, { g: su.g, vol: su.vol ?? 0, svrX: su.svrX ?? 1, surge: !!su.surge, breath: su.breath ?? 'spont', ischemia: !!su.ischemia, valsalva: !!su.valsalva, rhythm: su.rhythm ?? 'sinus', afRate: su.afRate ?? 110 });
+  $('#vol').value = st.vol; $('#svr').value = st.svrX; $('#afrate').value = st.afRate; $('#surge').checked = st.surge; $('#isch').checked = st.ischemia; $('#vals').checked = st.valsalva; syncBreath();
   $('#rhythm').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === st.rhythm)));
   $('#grades').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.g === st.g)));
   update();
@@ -688,6 +729,8 @@ export function initDiastolicSim() {
   $('#breath').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.breath = b.dataset.v; syncBreath(); update(); });
   $('#isch-t').textContent = `Myocardial ischemia: τ × ${ISCHEMIA.tauX}, Ees × ${ISCHEMIA.eesX}`;
   $('#isch').addEventListener('change', (e) => { st.ischemia = e.target.checked; update(); });
+  $('#vals-t').textContent = `Valsalva strain: ${VALSALVA.stressed} mL out of the stressed volume, reflex arms held`;
+  $('#vals').addEventListener('change', (e) => { st.valsalva = e.target.checked; update(); });
   $('#rhythm').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     st.rhythm = b.dataset.v; $('#rhythm').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); update();
@@ -702,7 +745,7 @@ export function initDiastolicSim() {
   $('#cq-pick').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (!b) return; cqPick = b.dataset.k; cqTable(); });
   const su = parseHash(location.hash);
   if (su) Object.assign(st, su);
-  vol.value = st.vol; svr.value = st.svrX; afr.value = st.afRate; $('#surge').checked = st.surge; $('#isch').checked = st.ischemia; syncBreath();
+  vol.value = st.vol; svr.value = st.svrX; afr.value = st.afRate; $('#surge').checked = st.surge; $('#isch').checked = st.ischemia; $('#vals').checked = st.valsalva; syncBreath();
   $('#rhythm').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === st.rhythm)));
   syncGrade();
   solveNow(); drawLive(); drawCohort(); cqTable();
