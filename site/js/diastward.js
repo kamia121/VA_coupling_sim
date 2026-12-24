@@ -6,6 +6,7 @@ const $ = (s) => document.querySelector(s);
 const PRED = [['goal', 'At the goal'], ['off', 'Not at the goal'], ['limit', 'Past a limit']];
 const WORD = { goal: 'at the goal', off: 'not at the goal', limit: 'past a limit' };
 const S = { i: 0, ids: {}, preds: {}, pick: null, done: {} };
+const LAP_SCALE = 55;   // mmHg, the top of the LA pressure bar; the highest value any sequence reaches is 52
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // A bar with this patient's goal range marked and the value as a tick on it.
@@ -21,7 +22,7 @@ function vitals(c, o, cond) {
     <div class="wd-v"><span>Blood pressure</span><b>${a.sbp}/${a.dbp} mmHg</b></div>
     <div class="wd-v"><span>Heart rate</span><b>${a.hr}/min, ${cond.rhythm === 'af' ? 'atrial fibrillation' : 'sinus rhythm'}</b></div>
     <div class="wd-v"><span>Stroke volume</span><b>${a.sv} mL</b></div>
-    ${gauge('Mean LA pressure', a.lap, `${a.lap} mmHg`, 0, c.lapMax, 40)}
+    ${gauge('Mean LA pressure', a.lap, `${a.lap} mmHg`, 0, c.lapMax, LAP_SCALE)}
     ${gauge('Cardiac index', a.ci, `${a.ci.toFixed(1)} L/min/m²`, c.ciMin, 4, 4)}
   </div>`;
 }
@@ -39,17 +40,18 @@ function render() {
     const p = preds[k], d = outcome(s), earlier = firstHarm && firstHarm <= k;
     return `<div class="wd-step"><p class="k">${k + 1}. ${s.label}</p>
       ${p ? `<p class="wd-pred-r"><b>${p === d ? '✓' : '✗'}</b> You predicted ${WORD[p]}. ${p === d ? '' : `The patient is ${WORD[d]}.`}</p>` : ''}
-      <p>${s.why}</p>
-      ${s.signsNew ? `<p class="wd-signs">${s.signs}</p>` : ''}
-      ${s.harm ? `<p class="wd-warn">Past a limit. ${s.crossed.join(' ')}</p>`
+      ${s.signsShown ? `<p class="wd-signs">${s.signsShown}</p>` : ''}
+      <p>${s.why}${s.note ? ` ${s.note}` : ''}</p>
+      ${s.harm ? `<p class="wd-warn">Past a limit. ${s.crossed.join(' ')}${s.goal ? ' The goal values are met, and the crossed limit takes priority.' : ''}</p>`
     : s.goal ? (earlier ? `<p class="wd-warn">The values are at the goal, after treatment ${firstHarm} went past a limit.</p>` : '<p class="wd-goal">The goal is met.</p>')
       : `<p class="wd-off">Not at the goal. ${s.miss}</p>`}</div>`;
   }).join('');
   const open = new Set(available(c, cur.cond).map((a) => a.id)), pick = c.actions.find((a) => a.id === S.pick);
   const closed = c.actions.filter((a) => !open.has(a.id) && a.off).map((a) => a.off);
-  const controls = fin ? '' : `${cur.goal && ids.length ? `<div class="wd-stop"><p>${firstHarm ? 'The values are at the goal' : 'The goal is met'}, with ${plural(left, 'treatment')} left.</p><button type="button" class="btn primary" id="wd-finish">Stop treating here</button></div>` : ''}
+  const atGoal = cur.goal && !cur.harm;
+  const controls = fin ? '' : `${atGoal && ids.length ? `<div class="wd-stop"><p>${firstHarm ? 'The values are at the goal' : 'The goal is met'}, with ${plural(left, 'treatment')} left.</p><button type="button" class="btn primary" id="wd-finish">Stop treating here</button></div>` : ''}
     <div class="wd-pred"><p class="k">Treatment ${ids.length + 1} of ${MAX_ACTIONS}</p>
-    <div class="wd-acts" role="group" aria-label="Treatment">${c.actions.map((a) => `<button type="button" class="give" data-a="${a.id}" aria-pressed="${S.pick === a.id}"${open.has(a.id) ? '' : ' disabled'}>${a.label(cur.cond)}</button>`).join('')}</div>
+    <div class="wd-acts" role="group" aria-label="Treatment">${c.actions.filter((a) => !a.hide || open.has(a.id)).map((a) => `<button type="button" class="give" data-a="${a.id}" aria-pressed="${S.pick === a.id}"${open.has(a.id) ? '' : ' disabled'}>${a.label(cur.cond)}</button>`).join('')}</div>
     ${closed.length ? `<p class="status">${closed.join(' ')}</p>` : ''}
     ${pick ? `<p class="k">${pick.label(cur.cond)}: where will it leave this patient?</p>
       <div class="seg" role="group" aria-label="Prediction">${PRED.map(([k, t]) => `<button type="button" data-p="${k}">${t}</button>`).join('')}</div>
@@ -58,9 +60,11 @@ function render() {
   const went = (name, x, y, unit) => (x === y ? `${name} stayed at ${y} ${unit}` : `${name} went from ${x} to ${y} ${unit}`);
   const head = ok ? 'Goal reached.' : cur.harm ? 'The patient ends past a limit.'
     : cur.goal ? `The patient ends at the goal, after treatment ${firstHarm} went past a limit.` : 'The patient ends away from the goal.';
+  // what decided the ending: the limit crossed, or the goal value not reached
+  const decided = cur.harm ? `${cur.crossed.join(' ')} ` : !cur.goal ? `${cur.miss} ` : '';
   const verdict = !fin || !ids.length ? '' : `<div class="interp wd-verdict ${ok ? 'good' : 'bad'}">
-    <p><b>${head}</b> ${firstHarm && !cur.goal && firstHarm < ids.length ? `Treatment ${firstHarm} went past a limit. ` : ''}Over ${plural(ids.length, 'treatment')}, ${went('mean LA pressure', a0.lap, a1.lap, 'mmHg')} and ${went('cardiac index', a0.ci.toFixed(1), a1.ci.toFixed(1), 'L/min/m²')}. ${preds.length ? `${hit} of ${plural(preds.length, 'prediction')} correct.` : ''}</p>
-    <p class="k">The same patient, each treatment given at presentation</p>
+    <p><b>${head}</b> ${decided}${firstHarm && !cur.goal && firstHarm < ids.length ? `Treatment ${firstHarm} went past a limit. ` : ''}Over ${plural(ids.length, 'treatment')}, ${went('mean LA pressure', a0.lap, a1.lap, 'mmHg')} and ${went('cardiac index', a0.ci.toFixed(1), a1.ci.toFixed(1), 'L/min/m²')}. ${preds.length ? `${hit} of ${plural(preds.length, 'prediction')} correct.` : ''}</p>
+    <p class="k">How this patient responds to each treatment, starting from presentation</p>
     <p>${teach(c)}</p></div>`;
   $('#ward-card').innerHTML = `<p class="k">Patient ${S.i + 1} of ${CASES.length}</p><h3>${c.title}</h3>
     ${ids.length ? '<p class="k">At presentation</p>' : ''}<p>${c.story}</p>
@@ -68,7 +72,7 @@ function render() {
     ${vitals(c, cur.o, cur.cond)}
     <p class="wd-goaltext"><b>Goal.</b> ${c.goalText}<br><b>Limits.</b> ${c.limitText}</p>
     ${log}${controls}${verdict}
-    <div class="btn-row">${ids.length && !fin && !cur.goal ? '<button type="button" class="btn" id="wd-finish">Stop here</button>' : ''}${ids.length ? '<button type="button" class="btn" id="wd-reset">Start this patient again</button>' : ''}${fin && S.i < CASES.length - 1 ? '<button type="button" class="btn primary" id="wd-next">Next patient</button>' : ''}</div>`;
+    <div class="btn-row">${ids.length && !fin && !atGoal ? '<button type="button" class="btn" id="wd-finish">Stop here</button>' : ''}${ids.length ? '<button type="button" class="btn" id="wd-reset">Start this patient again</button>' : ''}${fin && S.i < CASES.length - 1 ? '<button type="button" class="btn primary" id="wd-next">Next patient</button>' : ''}</div>`;
 }
 export function initWard() {
   if (!$('#ward-card')) return;
