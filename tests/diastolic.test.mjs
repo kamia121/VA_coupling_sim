@@ -108,10 +108,10 @@ q('CO gain 500 mL, grade III', T[3].co500, -0.054, 0.006); q('CO gain 500 mL, gr
 q('LAP fall 1 L removed, grade III', -T[3].lapDiur, 7.2, 0.06); q('LAP fall 1 L removed, grade IV', -T[4].lapDiur, 9.8, 0.06);
 q('CO fall 1 L removed, grade III', -T[3].coDiur, 0.053, 0.006); q('CO fall 1 L removed, grade IV', -T[4].coDiur, 0.049, 0.006);
 q('CO fall 1 L removed, grade I', -T[1].coDiur, 1.53, 0.006); q('CO fall 1 L removed, normal', -T[0].coDiur, 1.11, 0.006);
-q('window normal', T[0].window, 2610, 10); q('window normal lo', T[0].winLo, -620, 10); q('window normal hi', T[0].winHi, 2000, 10);
+q('window normal', T[0].window, 2610, 10); q('window normal lo', T[0].winLo, -620, 10); q('window normal hi', T[0].winHi, 1990, 5);
 q('window grade I', T[1].window, 2250, 10); q('window grade II', T[2].window, 1760, 10);
 q('window grade III', T[3].window, 1310, 10); q('window grade III lo', T[3].winLo, -1500, 10); q('window grade III hi', T[3].winHi, -190, 5);
-q('window grade IV', T[4].window, 450, 10); q('window grade IV lo', T[4].winLo, -1600, 10); q('window grade IV hi', T[4].winHi, -1160, 10);
+q('window grade IV', T[4].window, 450, 10); q('window grade IV lo', T[4].winLo, -1600, 10); q('window grade IV hi', T[4].winHi, -1150, 5);
 q('grade IV patients with no window', COHORT.grades[4].patients.filter((p) => !p.ref && !(p.tol.window > 0)).length, 3, 0);
 check('afterload SV fall 10–13% in every grade', T.every((t) => t.aftSVpct < -9.5 && t.aftSVpct > -13.5), T.map((t) => t.aftSVpct.toFixed(1)).join(' '));
 q('afterload LAP, normal', T[0].aftLAP, 0.3, 0.06); q('afterload LAP, grade IV', T[4].aftLAP, 1.63, 0.06);
@@ -135,7 +135,7 @@ q('surge LAP, normal', T[0].surgeLAP, 3.4, 0.06); q('surge LAP, grade II', T[2].
 q('AF 130 CO, normal', T[0].af130CO, -3, 0.6); q('AF 130 LAP, normal', T[0].af130LAP, 3.87, 0.06);
 q('AF 130 CO, grade I', T[1].af130CO, -30, 0.6); q('AF 130 LAP, grade I', T[1].af130LAP, 8.44, 0.06);
 q('AF 130 CO, grade II', T[2].af130CO, -17, 0.6); q('AF 130 LAP, grade II', T[2].af130LAP, 6.74, 0.06);
-q('AF 110 CO, grade III', T[3].af110CO, -1, 0.6); q('AF 110 CO, grade IV', T[4].af110CO, 0, 0.6);
+q('AF 110 CO, grade III', T[3].af110CO, 0, 0.6); q('AF 110 CO, grade IV', T[4].af110CO, 0, 0.6);
 check('AF 130 CO, grades III–IV: −9%', [3, 4].every((g) => Math.round(-T[g].af130CO) === 9), `${T[3].af130CO.toFixed(1)} ${T[4].af130CO.toFixed(1)}`);
 q('AF 130 LAP, grade III', T[3].af130LAP, 2.71, 0.06); q('AF 130 LAP, grade IV', T[4].af130LAP, -3.76, 0.06);
 // cohort classification by the echo algorithm (as found, and after 1.5 L removed)
@@ -148,7 +148,7 @@ q('AF 130 LAP, grade III', T[3].af130LAP, 2.71, 0.06); q('AF 130 LAP, grade IV',
   q('cohort: grade IV reverting', n(4, i1, 1) + n(4, i1, 2), 18, 0); q('cohort: grade IV staying', n(4, i1, 3), 14, 0);
 }
 const C = (g, t) => COHORT.grades[g].course.find((r) => r.t === t);
-q('course grade III LAP 0', C(3, 0).LAP, 19.5, 0.5); q('course grade III LAP 30', C(3, 30).LAP, 22.5, 0.5); q('course grade III LAP 60', C(3, 60).LAP, 20, 0.5);
+q('course grade III LAP 0', C(3, 0).LAP, 19, 0.5); q('course grade III LAP 30', C(3, 30).LAP, 22, 0.5); q('course grade III LAP 60', C(3, 60).LAP, 20, 0.5);
 q('course grade IV LAP 0', C(4, 0).LAP, 29, 0.5); q('course grade IV LAP 30', C(4, 30).LAP, 33, 0.5); q('course grade IV LAP 60', C(4, 60).LAP, 31, 0.5);
 q('course volume left at 60 min', C(3, 60).vol, 194, 0.6);
 check('course: CO falls by less than 0.05 L/min with the fluid in grades III–IV', [3, 4].every((g) => C(g, 30).CO < C(g, 0).CO && C(g, 0).CO - C(g, 30).CO < 0.05), [3, 4].map((g) => (C(g, 30).CO - C(g, 0).CO).toFixed(3)).join(' '));
@@ -255,7 +255,7 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
     check('limitations: 1 L lowers the systolic fraction in every grade, and 1 L removed raises it', fr1.every((v, g) => v < fr0[g]) && frDry.every((v, g) => v > fr0[g]), fr0.map(f2).join(' ') + ' → ' + fr1.map(f2).join(' ') + ' | ' + frDry.map(f2).join(' '));
     q('limitations: share of the ventricular volume change followed by the pericardium over the atria', GRADES[0].params.pcdAtrial, 0.25, 0);
     check('limitations: the same share in every grade', GRADES.every((g) => g.params.pcdAtrial === 0.25)); }
-  q('limitations: grade II S/D', e[2].SD, 0.90, 0.006); q('limitations: grade III S/D', e[3].SD, 0.46, 0.006); q('limitations: grade IV S/D', e[4].SD, 0.39, 0.006);
+  check('limitations: S/D as the table shows it, 0.90 in grade II, 0.45 in grade III and 0.39 in grade IV', [2, 3, 4].map((g) => e[g].SD.toFixed(2)).join() === '0.90,0.45,0.39', [2, 3, 4].map((g) => e[g].SD.toFixed(3)).join(' '));
   check('limitations: grades III and IV meet the 2025 S/D cutoff of 0.67 or less', e.map((x) => x.SD <= CUT25.SD).join() === 'false,false,false,true,true');
   check('limitations: S/D is below 1 in grade II and above the 2025 cutoff', e[2].SD < 1 && e[2].SD > CUT25.SD);
   check('simulator note: the D wave is reported as absent when S/D exceeds 4', /e\.SD > 4 \? 'D wave absent'/.test(readFileSync(new URL('../site/js/diastsim.js', import.meta.url), 'utf8')));
@@ -286,6 +286,7 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
       if (b.Vlv[0] < a.Vlv[0] + 30) continue;
       nb++; jump = Math.max(jump, (Math.max(...b.Qla.slice(0, n)) - a.Qla[a.Qla.length - 1]) / PV_AREA); }
     check('pulmonary veins: in AF at 130/min venous inflow rises by less than 3 cm/s after the QRS of a beat that starts 30 mL fuller than the beat before (normal ventricle)', nb >= 3 && jump < 3, `${nb} beats, ${jump.toFixed(1)} cm/s`);
+    check('limitations: in an irregular rhythm the reference volumes follow the volume at the QRS with a time constant of 2 s', /const REF_TAU = 2;/.test(readFileSync(new URL('../site/js/engine.js', import.meta.url), 'utf8')));
     const reg = simulate(GRADES[0].params); check('engine: a regular beat returns its own QRS volumes as the slow references', Math.abs(reg.refL - reg.state[0]) < 1e-9 && Math.abs(reg.refR - reg.state[3]) < 1e-9); }
   // Without the venous lag (the junction flow of the engine), the inflow peak at atrial relaxation comes 28 ms
   // after the QRS and is 1.3 times the systolic wave after it in the normal patient.
@@ -308,7 +309,7 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   q('limitations: rise in average E/e′ with 1 L in the normal ventricle', p[0].EepAvg - e[0].EepAvg, 0.9, 0.06);
   check('limitations: average E/e′ rises 1.4 to 1.9 with 1 L in grades II–IV', [2, 3, 4].every((g) => p[g].EepAvg - e[g].EepAvg > 1.35 && p[g].EepAvg - e[g].EepAvg < 1.95), [2, 3, 4].map((g) => f2(p[g].EepAvg - e[g].EepAvg)).join(' '));
   const acc = GRADES.map((g) => { const r = solveCond(g.params).r, { t, Qmv, aAct } = r.rec; let on = -1, pk = -1; for (let i = 0; i < t.length; i++) { if (t[i] <= r.tEs) continue; if (on < 0 && Qmv[i] > 0) on = i; if (aAct[i] === 0 && (pk < 0 || Qmv[i] > Qmv[pk])) pk = i; } return (pk - on) * r.dt * 1000; });
-  q('limitations: shortest acceleration time', Math.min(...acc), 65, 1); q('limitations: longest acceleration time', Math.max(...acc), 112, 1);
+  q('limitations: shortest acceleration time', Math.min(...acc), 65, 0.5); q('limitations: longest acceleration time', Math.max(...acc), 113, 0.5);
   q('limitations: grade IV E velocity', e[4].E, 96, 0.6);
   q('limitations: shortest IVRT', Math.min(...e.map((x) => x.IVRT)), 96, 0.6); q('limitations: longest IVRT', Math.max(...e.map((x) => x.IVRT)), 186, 0.6);
   check('limitations: IVRT shortens from grade I to grade IV as LA pressure rises, and after 1 L in every grade', [2, 3, 4].every((g) => e[g].IVRT < e[g - 1].IVRT && O[g].LAP > O[g - 1].LAP) && p.every((x, g) => x.IVRT < e[g].IVRT - 5),
