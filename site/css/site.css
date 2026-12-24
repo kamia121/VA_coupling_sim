@@ -754,6 +754,9 @@ td.flagged { color: var(--flag); font-weight: 600; }
 .wd-pred { margin-top: 14px; }
 .wd-pred .status { margin: 4px 0 0; }
 .wd-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; margin: 10px 0; }
+.wd-acts .give[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.wd-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--trace-vol); }
+.wd-stop p { margin: 0; flex: 1 1 260px; font-size: 0.92rem; }
 .wd-verdict.good { border-left-color: var(--trace-vol); }
 .wd-verdict.bad { border-left-color: var(--flag); }
 @media (prefers-reduced-motion: reduce) { .wd-mark { transition: none; } }

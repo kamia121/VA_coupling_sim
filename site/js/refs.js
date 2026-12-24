@@ -2077,6 +2077,17 @@ export const REFS = [
   "doi": "10.1161/01.cir.82.4.1127"
  },
  {
+  "key": "nishimura1990",
+  "authors": "Nishimura RA, Abel MD, Hatle LK, Tajik AJ",
+  "title": "Relation of pulmonary vein to mitral flow velocities by transesophageal Doppler echocardiography. Effect of different loading conditions",
+  "journal": "Circulation",
+  "year": 1990,
+  "volume": "81",
+  "pages": "1488-97",
+  "pmid": "2110034",
+  "doi": "10.1161/01.cir.81.5.1488"
+ },
+ {
   "key": "vmac2002",
   "authors": "Publication Committee for the VMAC Investigators",
   "title": "Intravenous nesiritide vs nitroglycerin for treatment of decompensated congestive heart failure: a randomized controlled trial",
