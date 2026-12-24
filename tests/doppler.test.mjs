@@ -23,23 +23,26 @@ function measure(buf, { height, baseline, pxPerCm, mode }) {
 
 const max = (v, from, to) => Math.max(...v.slice(from, to));
 const reverse = (v, from, to) => -Math.min(...v.slice(from, to));
-let worstPW = 0, worstTDI = 0;
+let worstPW = 0, worstTDI = 0, worstSlope = 0;
 function checkSweep(grade, af = false) {
   const sol = solveCond(grade.params, af ? { rhythm: 'af', afRate: 110 } : {});
   const sw = dopplerSweep(sol), { beats } = sw, e = readout(sol).echo;
   const tissue = annulusTraces(sw, e, norm.lv.fwdSV), venous = venousTraces(sw, pvArea);
   // Phone, live high-density canvas, and slide export, excluding the margins.
-  for (const [w, h, dpr] of [[250, 116, 1], [635, 204, 2], [1050, 370, 1]]) {
+  for (const [w, h, dpr] of [[250, 116, 1], [250, 116, 2], [635, 204, 2], [770, 258, 2], [1050, 370, 1]]) {
     const n = w * dpr, height = h * dpr;
     const mv = sampleSweep(sw, n, (b, i) => b.rec.Qmv[i] / MV_AREA);
     const pv = sampleSweep(sw, n, (b, i) => venous.get(b)[i]);
     const td = sampleSweep(sw, n, (b, i) => tissue.get(b)[i]);
     function recover(s, lo, hi, options) {
+      // Match drawTrace's headroom for the peak marker on a small screen.
+      const tdi = options.mode === 'tdi';
+      if ((hi - Math.max(...s.v) - (tdi ? 2.2 : options.pulmonary ? 4.5 : 2.4)) * h / (hi - lo) < 6) hi += tdi ? 8 : 20;
       const pxPerCm = height / (hi - lo);
       const opts = { ...options, height, dpr, pxPerCm, baseline: hi * pxPerCm, beatStarts: s.beatStarts };
       return measure(renderSpectrum(s.v, opts), opts);
     }
-    const inflow = recover(mv, 0, 140, { mode: 'pw', seed: 1453, clicks: mitralClicks(sw, n) });
+    const inflow = recover(mv, -16, 140, { mode: 'pw', seed: 1453, clicks: mitralClicks(sw, n) });
     // The same axis as drawPV, which extends when a systolic peak exceeds 80 cm/s.
     const top = Math.max(80, 20 * Math.ceil(Math.max(...pv.v) / 20)), low = Math.min(...pv.v), usual = top - top / 0.72;
     const vein = recover(pv, low < usual ? 20 * Math.floor(low / 20) : usual, top, { mode: 'pw', pulmonary: true, seed: 3733 });
@@ -77,13 +80,14 @@ function checkSweep(grade, af = false) {
       for (let i = mv.v.indexOf(max(mv.v, mvo, a), mvo); i < a; i++) {
         if (mv.v[i] <= 0.9 * e.E && mv.v[i] >= 0.4 * e.E) errors.push(Math.abs(inflow[i] - mv.v[i]));
       }
-      assert.ok(errors.reduce((s, x) => s + x, 0) / errors.length < 2, 'E deceleration follows the model');
+      const mean = errors.reduce((s, x) => s + x, 0) / errors.length;
+      worstSlope = Math.max(worstSlope, mean);
+      assert.ok(mean < 2, 'E deceleration follows the model');
     }
   }
 }
-for (const grade of GRADES) checkSweep(grade);
-checkSweep(GRADES[2], true);
-console.log(`Maximum peak errors in cm/s, PW ${worstPW.toFixed(2)}, TDI ${worstTDI.toFixed(2)}`);
+for (const grade of GRADES) { checkSweep(grade); checkSweep(grade, true); }
+console.log(`Maximum peak errors in cm/s, PW ${worstPW.toFixed(2)}, TDI ${worstTDI.toFixed(2)}, worst mean E deceleration error ${worstSlope.toFixed(2)}`);
 
 // Check native samples before rasterization. A change of normalization can move
 // the step from the QRS to the instant the delayed trace changes source records.
@@ -156,8 +160,31 @@ for (const mode of ['pw', 'tdi']) {
   assert.notDeepEqual(a.slice(24 * 192, 24 * 192 + 96), a.slice(24 * 192 + 96, 25 * 192));
   if (mode === 'tdi') assert.ok(a.slice(48 * 192).every((p) => p < 90), 'No tissue fill toward zero');
 }
-const one = makeSpeckle(192, opts), two = makeSpeckle(384, { ...opts, dpr: 2, height: 256 });
-assert.ok(one.every((p, i) => p === two[2 * (i % 192) + 768 * Math.floor(i / 192)]), 'Grain stays fixed in CSS pixels');
+for (const height of [128, 129]) {
+  const one = makeSpeckle(192, { ...opts, height }), two = makeSpeckle(384, { ...opts, dpr: 2, height: 2 * height });
+  assert.ok(one.every((p, i) => p === two[2 * (i % 192) + 768 * Math.floor(i / 192)]), 'Grain stays fixed in CSS pixels');
+}
+const one = makeSpeckle(192, opts);
+let across = 0, along = 0;
+for (let i = 192; i < one.length; i++) {
+  if (!(i % 192)) continue;
+  across += Math.abs(one[i] - one[i - 1]);
+  along += Math.abs(one[i] - one[i - 192]);
+}
+assert.ok(across > 1.7 * along, 'Grain varies faster in time than in velocity');
+
+// A constant trace isolates line-to-line feathering from the clinical waveform.
+const steady = new Float32Array(192).fill(56), open = renderSpectrum(steady, opts, one);
+const edge = measure(open, opts);
+assert.ok(Math.max(...edge) - Math.min(...edge) >= 2, 'The PW edge varies between lines');
+assert.ok(Math.abs(edge.reduce((s, x) => s + x, 0) / edge.length - 56) < 0.25, 'The mean PW edge stays on the model');
+const shut = renderSpectrum(new Float32Array(192), opts, one);
+const rowMean = (a, y) => a.subarray(y * 192, (y + 1) * 192).reduce((s, x) => s + x, 0) / 192;
+assert.ok(open.subarray(79 * 192, 81 * 192).every((p) => !p), 'The wall filter clears both sides of zero');
+assert.ok(rowMean(open, 84) > 2 * rowMean(shut, 84), 'Wall signal increases with filling');
+assert.ok(open.subarray(80 * 192).every((p) => p < 90), 'Wall motion cannot look like reverse flow');
+assert.deepEqual(open.subarray(92 * 192), shut.subarray(92 * 192), 'The background stays fixed as filling changes');
+assert.deepEqual(renderSpectrum(steady, opts, one, shut), open, 'A reused screen matches a fresh render');
 
 // Compare the same speed on the rising and falling limbs of a triangular pulse.
 const pulse = Array.from({ length: 200 }, (_, i) => Math.min(i, 199 - i));

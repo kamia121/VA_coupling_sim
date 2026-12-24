@@ -114,67 +114,96 @@ function screen(id, aspect = 0.4) {
     dpr = window.devicePixelRatio || 1;
   }
   const h = Math.round(w * (w < 520 ? 0.62 : aspect));
-  c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
+  if (c.width !== Math.round(w * dpr)) c.width = Math.round(w * dpr);
+  if (c.height !== Math.round(h * dpr)) c.height = Math.round(h * dpr);
+  c.style.width = w + 'px'; c.style.height = h + 'px';
   const g = c.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = '#111412'; g.fillRect(0, 0, w, h);
   const x0 = 40, pw = w - x0 - 10;
   return { g, h, dpr, x0, pw, n: Math.round(pw * dpr), top: 26, bottom: h - 44 };
 }
-// Reuse the same field of scatterers while a slider moves. putImageData ignores transforms,
-// so write device pixels to a separate canvas and composite once. Slide canvases use dpr 1.
+// A shallow S curve keeps the noise floor dark and rolls off the highlights.
+// Pack the warm midtones once, in the native byte order of ImageData.
+const palette = new Uint32Array(256), rgba = new Uint8ClampedArray(palette.buffer);
+for (let i = 0; i < 256; i++) {
+  const t = i / 255, mid = 4 * t * (1 - t), gray = 3 + 251 * t + 26 * mid * (t - 0.5);
+  rgba.set([gray + 7 * mid, gray + 2 * mid, gray - 6 * mid, 255], 4 * i);
+}
+
+// putImageData ignores the transform. Reuse the device-pixel buffer and the
+// same scatterers for each canvas, including the 1x slide and the small panels.
 const layers = new WeakMap();
-function spectrum({ g, dpr, x0, pw, top, bottom }, yb, pxPerCm, v, options) {
+function spectrum({ g, dpr, x0, top, bottom }, yb, pxPerCm, v, options) {
   const width = v.length, height = Math.round((bottom - top) * dpr);
   if (width < 1 || height < 1) return;
   const opts = { ...options, height, dpr, baseline: (yb - top) * dpr, pxPerCm: pxPerCm * dpr };
   let layer = layers.get(g.canvas);
   if (!layer || layer.image.width !== width || layer.image.height !== height || layer.dpr !== dpr) {
-    const c = document.createElement('canvas');
-    c.width = width; c.height = height;
-    const ctx = c.getContext('2d');
-    layer = { ctx, dpr, image: ctx.createImageData(width, height), noise: makeSpeckle(width, opts) };
+    const image = g.createImageData(width, height), gray = new Uint8ClampedArray(width * height);
+    layer = { image, gray, dpr, pixels: new Uint32Array(image.data.buffer), noise: makeSpeckle(width, opts) };
     layers.set(g.canvas, layer);
   }
-  const gray = renderSpectrum(v, opts, layer.noise), data = layer.image.data;
-  for (let i = 0, j = 0; i < gray.length; i++) {
-    const k = gray[i] - (gray[i] >> 4);
-    data[j++] = 15 + k; data[j++] = 17 + k; data[j++] = 16 + k; data[j++] = 255;
+  const gray = renderSpectrum(v, opts, layer.noise, layer.gray);
+  for (let i = 0; i < gray.length; i++) layer.pixels[i] = palette[gray[i]];
+  g.putImageData(layer.image, Math.round(x0 * dpr), Math.round(top * dpr));
+}
+function zeroLine(g, x, w, y, dpr) {
+  const h = Math.max(1, Math.round(0.7 * dpr));
+  g.fillStyle = '#737B74'; g.fillRect(x, Math.round(y * dpr - h / 2) / dpr, w, h / dpr);
+}
+function axes({ g, x0, pw, dpr }, yb, pxPerCm, lo, hi, step, label, T) {
+  zeroLine(g, x0, pw, yb, dpr);
+  g.font = '11px system-ui'; g.textAlign = 'right'; g.beginPath();
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    const y = Math.round((yb - v * pxPerCm) * dpr) / dpr;
+    g.fillStyle = '#A4ABA1'; g.fillText(String(v), x0 - 6, y + 4);
+    g.fillStyle = '#818B82'; g.fillRect(x0 - 3, y, 3, 1);
+    if (!v) continue;
+    for (let k = 1; k < 2 * T; k++) g.rect(Math.round(x0 + k * pw / (2 * T)), y, 1, 1);
   }
-  layer.ctx.putImageData(layer.image, 0, 0);
-  g.drawImage(layer.ctx.canvas, x0, top, pw, bottom - top);
+  // Apply all dots together without punching dark holes in bright waves.
+  g.globalCompositeOperation = 'lighten'; g.fillStyle = '#40453F'; g.fill();
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#A4ABA1'; g.textAlign = 'left'; g.fillText(label, 6, 14);
 }
-function axes(g, x0, pw, yb, pxPerCm, lo, hi, step, label) {
-  g.strokeStyle = '#474E49'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x0, yb); g.lineTo(x0 + pw, yb); g.stroke();
-  g.fillStyle = '#A4ABA1'; g.font = '11px system-ui'; g.textAlign = 'right';
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { const y = yb - v * pxPerCm; g.fillText(String(v), x0 - 6, y + 4); g.fillRect(x0 - 4, y, 4, 1); }
-  g.textAlign = 'left'; g.fillText(label, 6, 14);
-}
+// Keep the shared P and T waves. Draw Q, R and S (time, height, width) at 1 ms steps, so the complex stays
+// smooth on a wide screen and complete when a short RR spans a few dozen pixels.
+const QRS = Array.from({ length: 53 }, (_, k) => [k / 1000, [[0.008, -2, 0.003], [0.02, 14, 0.0042], [0.034, -4.5, 0.005]]
+  .reduce((a, [t, h, w]) => a + h * Math.exp(-0.5 * ((k / 1000 - t) / w) ** 2), 0)]);
 function ecgRow(g, x0, pw, y, s, T) {
-  g.strokeStyle = '#7CE38B'; g.lineWidth = 1.3; g.beginPath();
   const pr = st.rhythm === 'af' ? 0 : 0.16;
+  g.beginPath(); g.lineJoin = 'round';
+  let beat = 0;
   for (let i = 0; i < s.v.length; i++) {
-    const d = ecgWave(s.ph[i], s.Ts[i], pr) * 0.9, x = x0 + i * pw / s.v.length;
-    i ? g.lineTo(x, y - d) : g.moveTo(x, y - d);
+    const x = x0 + i * pw / s.v.length;
+    if (i === s.beatStarts[beat]) {
+      const onset = x - s.ph[i] * pw / T;
+      if (beat) g.lineTo(onset, y); else g.moveTo(onset, y);
+      for (const [t, amp] of QRS) g.lineTo(onset + t * pw / T, y - amp);
+      beat++;
+    }
+    if (s.ph[i] > 0.052) g.lineTo(x, y - ecgWave(s.ph[i], s.Ts[i], pr));
   }
-  g.stroke();
+  g.strokeStyle = '#63E882'; g.lineWidth = 3; g.globalAlpha = 0.11; g.stroke();
+  g.strokeStyle = '#84ED97'; g.lineWidth = 1.05; g.globalAlpha = 1; g.stroke();
   g.fillStyle = '#525953';    // 100 ms ticks, longer every half second
-  for (let k = 0; k < 10 * T; k++) g.fillRect(x0 + k * pw / (10 * T), y + 9, 1, k % 5 ? 2 : 4);
+  for (let k = 0; k < 10 * T; k++) g.fillRect(Math.round(x0 + k * pw / (10 * T)), y + 9, 1, k % 5 ? 2 : 4);
 }
 function drawTrace(plot, sw, s, lo, hi, step, label, options) {
   const { g, h, x0, pw, top, bottom, n } = plot;
   // Leave room for the peak label below the title, even at a high velocity on a small screen.
-  if ((hi - Math.max(...s.v)) * (bottom - top) / (hi - lo) < 5) hi += step;
+  const clearance = options.mode === 'tdi' ? 2.2 : options.pulmonary ? 4.5 : 2.4;
+  if ((hi - Math.max(...s.v) - clearance) * (bottom - top) / (hi - lo) < 6) hi += step;
   const px = (bottom - top) / (hi - lo), yb = top + hi * px;
-  spectrum(plot, yb, px, s.v, { ...options, beatStarts: s.beatStarts });
-  axes(g, x0, pw, yb, px, lo, hi, step, label);
+  spectrum(plot, yb, px, s.v, options);
+  axes(plot, yb, px, lo, hi, step, label, sw.T);
   ecgRow(g, x0, pw, h - 14, s, sw.T);
   g.fillStyle = '#EB9B52'; g.font = '600 12px system-ui'; g.textAlign = 'center';
   g.strokeStyle = '#111412'; g.lineWidth = 2; g.lineJoin = 'round';
   return (i, text, above = true) => {
-    // The tissue band is centered on the velocity, so its labels also clear the outer half of the band.
-    const band = options.mode === 'tdi' ? 3.5 * (0.26 + 0.012 * Math.abs(s.v[i])) * px : 0;
-    const x = x0 + i * pw / n, y = Math.min(bottom + 10, yb - s.v[i] * px + (above ? -6 - band : 16 + band));
+    const band = clearance * px, x = x0 + i * pw / n;
+    const y = Math.min(bottom + 13, yb - s.v[i] * px + (above ? -6 - band : 16 + band));
     g.strokeText(text, x, y); g.fillText(text, x, y);
   };
 }
@@ -193,7 +222,7 @@ function drawMitral() {
   const plot = screen('scr-mv'), sw = dopplerSweep(st.curSol);
   const s = sampleSweep(sw, plot.n, (b, i) => b.rec.Qmv[i] / MV_AREA);
   const vmax = Math.max(140, 20 * Math.ceil(Math.max(...s.v) / 20));
-  const mark = drawTrace(plot, sw, s, 0, vmax, 20, 'Mitral inflow, PW at the leaflet tips (cm/s)',
+  const mark = drawTrace(plot, sw, s, -16, vmax, 20, 'Mitral inflow, PW at the leaflet tips (cm/s)',
     { seed: 1453, clicks: mitralClicks(sw, plot.n) });
   if (st.rhythm === 'af') return markAF(sw, s, 'mv', mark);
   // label E and A in the first beat: the first peak after a flow-free interval is E, and in sinus rhythm the last peak before the next QRS is A
@@ -553,9 +582,10 @@ function drawMinis() {
     c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
     const gx = c.getContext('2d'); gx.setTransform(dpr, 0, 0, dpr, 0, 0);
     gx.fillStyle = '#111412'; gx.fillRect(0, 0, w, h);
-    const yb = h - 8, px = (h - 26) / 140, n = Math.round((w - 8) * dpr), m = r.rec.t.length;
+    const px = (h - 20) / 156, yb = 18 + 140 * px, n = Math.round((w - 8) * dpr), m = r.rec.t.length;
     const v = Array.from({ length: n }, (_, i) => r.rec.Qmv[Math.floor(i / n * m)] / MV_AREA);
-    spectrum({ g: gx, x0: 4, pw: w - 8, top: 18, bottom: yb, dpr }, yb, px, v, { seed: 1453 + g });
+    spectrum({ g: gx, x0: 4, top: 18, bottom: h - 2, dpr }, yb, px, v, { seed: 1453 + g });
+    zeroLine(gx, 4, w - 8, yb, dpr);
     gx.fillStyle = '#ECE9E1'; gx.font = '600 12px system-ui'; gx.textAlign = 'left'; gx.fillText(gr.short, 6, 15);
     c.nextElementSibling.textContent = `E/A ${f2(e.EA)} · DT ${Number.isFinite(e.DT) ? f0(e.DT) + ' ms' : '–'} · e′ ${f1(e.ep)}`;
   });
