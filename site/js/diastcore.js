@@ -29,7 +29,7 @@ const EP_N = 12;                 // cm/s, lateral e′ of the normal heart (Nagu
 // raised E alone in those with a raised filling pressure, so that E/e′ rose by about 2.4.
 // The third determinant, restoring forces, is absent: the relaxed chamber in this model never develops a
 // negative pressure, so it has no equilibrium volume below which recoil would add to e′.
-// epLoad and epLoadTau were chosen so that a liter of fluid raises lateral e′ by about a ninth in the
+// epLoad and epLoadTau were chosen so that a liter of fluid raises lateral e′ by about a sixth in the
 // normal ventricle and changes it by about 6% or less in the late grades.
 export const EP = { lat: EP_N, tau: TAU_N * 1000, load: 0.42, loadTau: 6, sept: 0.8 };
 /** Lateral e′ (cm/s) for a fitted τ (ms) and an LV transmural pressure at mitral valve opening (mmHg). */
