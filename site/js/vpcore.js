@@ -31,7 +31,7 @@ export const EVP_LOW = 1.7;
 // Here e′ also falls with systolic function: below an EF of 50% it is reduced by 1% for each percentage point of EF,
 // representing the loss of restoring forces (an independent determinant of e′ in dogs, Opdahl 2009) and of
 // long-axis function (e′ against EF after a first infarction: r = 0.66, Alam 2000). The HFrEF preset has a normal
-// relaxation parameter (fitted τ 43 ms). The slope gives that preset e′ 8.0 cm/s at an EF of 22%, within one SD of
+// relaxation parameter (fitted τ 43 ms). The slope gives that preset e′ 8.1 cm/s at an EF of 22%, within one SD of
 // 6.2 ± 1.9 cm/s (mean of four annular sites) in patients hospitalized with an EF of 24.7 ± 7.2% (Olson 2008).
 // In patients part of that fall comes from slow relaxation (pacing-induced failure in dogs: e′ against τ,
 // R² = 0.85, Hasegawa 2003), so where a low EF and a long τ are combined the two reductions multiply. At an EF of

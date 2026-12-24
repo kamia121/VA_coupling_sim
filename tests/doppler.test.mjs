@@ -40,7 +40,7 @@ function checkSweep(grade, af = false) {
       return measure(renderSpectrum(s.v, opts), opts);
     }
     const inflow = recover(mv, 0, 140, { mode: 'pw', seed: 1453, clicks: mitralClicks(sw, n) });
-    // The same axis as drawPV: grade I has a systolic peak above 80 cm/s.
+    // The same axis as drawPV, which extends when a systolic peak exceeds 80 cm/s.
     const top = Math.max(80, 20 * Math.ceil(Math.max(...pv.v) / 20)), low = Math.min(...pv.v), usual = top - top / 0.72;
     const vein = recover(pv, low < usual ? 20 * Math.floor(low / 20) : usual, top, { mode: 'pw', pulmonary: true, seed: 3733 });
     const annulus = recover(td, -16, 16, { mode: 'tdi', seed: 2791 });

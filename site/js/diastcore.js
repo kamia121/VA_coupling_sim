@@ -44,7 +44,7 @@ export function annulusEp(tauMs, pMvo, pMvoRef = PMVO_N) {
 // of ventricular systole relative to its smallest volume. LARS_N calibrates the normal patient to the 39%
 // (95% CI 38–41) that Pathan 2017 found across 2,542 healthy subjects.
 export const LARS_N = 39;
-const LA_SCALE = 0.6;            // echo LA volume per model LA volume (the model atrium holds more than an echo LA)
+const LA_SCALE = 0.7;            // echo LA volume per model LA volume (the model atrium holds more than an echo LA)
 
 // Grades. Each one adds to the grade before it: slower relaxation (τ), a steeper EDPVR (β, A), atrial
 // remodeling (larger LA, stiffer LA, first a stronger then a weaker atrial kick), volume retention,
@@ -53,13 +53,16 @@ const LA_SCALE = 0.6;            // echo LA volume per model LA volume (the mode
 // every grade, so that a stretched atrium neither develops unbounded pressure nor empties at an
 // unbounded rate; laEmax sets the ascending limb and was refitted to each grade's A wave. Atrial
 // contraction lasts 140 ms and so ends 10 ms after the QRS, and the venoatrial junction narrows as the
-// atrium contracts (pvSleeve, set per grade and not measured), which limits reflux into the pulmonary veins. AV-plane descent
-// (baseAlpha) is reduced in grades III and IV, whose long-axis systolic motion is smaller; both shape
-// pulmonary venous S and D waves.
+// atrium contracts (pvSleeve, set per grade and not measured), which limits reflux into the pulmonary veins.
+// The AV plane follows LV volume (engine baseTrack): it descends as the ventricle ejects and returns as it
+// fills, so that pulmonary venous inflow falls to a minimum at mitral valve opening and does not reverse
+// between the S and D waves (Appleton 1997). The atrial capacity gained per mL ejected (baseAlpha) is 0.15,
+// and less in grades III and IV, whose long-axis systolic motion is smaller. The junction and the descent
+// together shape the pulmonary venous S and D waves.
 // Grades II–IV lower the atrial length–tension plateau (laPiso): a dilated, diseased atrium gains little
 // developed pressure from further stretch (active emptying fraction declines, Anwar 2007), so that fluid
 // raises E without a matching rise in A. The values are chosen, not measured.
-const ATRIUM = { laPiso: 80, laKej: 0.0015, pvSleeve: 3, aDur: 0.14, mvInert: MV_INERT };
+const ATRIUM = { laPiso: 80, laKej: 0.0015, pvSleeve: 3, aDur: 0.14, mvInert: MV_INERT, baseTrack: 1, baseAlpha: 0.15 };
 const G1 = { ...ATRIUM, pvSleeve: 9, tau: 0.065, lvBeta: 0.033, lvA: 0.24, lvEes: 2.8, lvMass: 1.2, laV0: 16, laEmax: 4.2, laEmin: 0.2,
   vStressed: 650, svr: 1.15, cSys: 1.0 };
 export const GRADES = [
@@ -68,15 +71,15 @@ export const GRADES = [
   { id: 1, key: 'g1', roman: 'I', label: 'Grade I: impaired relaxation', short: 'Grade I', params: { ...G1, mvArea: MV_AREA },
     text: 'Impaired relaxation at a normal filling pressure. With τ near 70 ms, LV pressure is still falling at mitral valve opening, the early transmitral gradient narrows and E declines, while a stronger atrial kick raises A; E/A falls below 0.8 and the deceleration time lengthens. Mean LA pressure remains normal at rest.' },
   { id: 2, key: 'g2', roman: 'II', label: 'Grade II: pseudonormal', short: 'Grade II',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.068, lvBeta: 0.038, lvA: 0.27, lvEes: 3.1, lvMass: 1.35, laV0: 50, laPiso: 15, pvSleeve: 4, laEmax: 4, laEmin: 0.34,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.064, lvBeta: 0.038, lvA: 0.27, lvEes: 3.1, lvMass: 1.35, laV0: 50, laPiso: 15, pvSleeve: 4, laEmax: 4, laEmin: 0.34,
       vStressed: 950, svr: 1.25, cSys: 0.85, pvr: 0.06 },
     text: 'The pseudonormal pattern. Relaxation remains slow and chamber stiffness has increased, but a raised mean LA pressure restores the early transmitral gradient and returns E/A to the normal range. The relatively preload-independent indices stay abnormal: e′ is low, E/e′ is raised and the LA is enlarged. Preload reduction uncovers the impaired relaxation pattern.' },
   { id: 3, key: 'g3', roman: 'III', label: 'Grade III: restrictive, reversible', short: 'Grade III',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.068, lvBeta: 0.05, lvA: 0.3, lvEes: 3.2, lvMass: 1.45, laV0: 75, laPiso: 8, pvSleeve: 3, laEmax: 1.1, laEmin: 0.4, baseAlpha: 0.15,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.068, lvBeta: 0.05, lvA: 0.3, lvEes: 3.2, lvMass: 1.45, laV0: 75, laPiso: 8, pvSleeve: 3, laEmax: 1.1, laEmin: 0.4, baseAlpha: 0.1,
       vStressed: 1000, svr: 1.3, cSys: 0.8, pvr: 0.09, cPa: 2.6 },
     text: 'Reversible restrictive filling. A stiff LV fills from a stiff atrium at high pressure, so that E is tall with a short deceleration time, and the atrial kick contributes little against a full, stiff ventricle. Preload reduction returns the pattern toward pseudonormal.' },
   { id: 4, key: 'g4', roman: 'IV', label: 'Grade IV: restrictive, fixed', short: 'Grade IV',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.07, lvBeta: 0.068, lvA: 0.34, lvEes: 3.2, lvMass: 1.5, laV0: 80, laPiso: 13, pvSleeve: 6, laEmax: 1.1, laEmin: 0.5, baseAlpha: 0.1,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.07, lvBeta: 0.068, lvA: 0.34, lvEes: 3.2, lvMass: 1.5, laV0: 80, laPiso: 13, pvSleeve: 6, laEmax: 1.1, laEmin: 0.5, baseAlpha: 0.07,
       vStressed: 1110, svr: 1.3, cSys: 0.8, pvr: 0.14, cPa: 2.0, rvEes: 0.6, rvMass: 1.3, hr: 78 },
     text: 'Fixed restrictive filling. Chamber stiffness is high enough that the restrictive pattern persists after preload reduction. Mean LA pressure is high at rest, retrograde transmission of that pressure has produced pulmonary hypertension, and the atrial kick contributes little. Of the five grades, this one has the narrowest volume window.' },
 ];
@@ -151,13 +154,34 @@ export const VALSALVA = { stressed: 350 };
 // RR intervals in AF as multiples of the mean (as on the PA catheter page): irregularly irregular.
 export const AF_RR = [0.78, 1.21, 0.92, 1.34, 0.84, 1.07, 0.72, 1.16, 0.95, 1.27, 0.81, 1.02];
 
+// Pulmonary venous inertia. The circulation model joins the pulmonary veins to the left atrium through a
+// resistance, so venous inflow follows the venoatrial pressure difference without delay. The fall of LA
+// pressure at atrial relaxation then produces an inflow spike 16 to 25 ms wide that peaks within 30 ms of
+// the QRS and exceeds the systolic wave that follows it. Blood in the veins has inertia, and the recorded
+// velocity lags the pressure difference (Appleton 1997). The pulmonary venous flow of a solved condition
+// (rec.Qla) is therefore the junction flow passed through a first-order lag of PV_LAG: the response of an
+// inertance of PV_LAG × rPvLa in series with the junction, when the effect of the lag on the two pressures
+// is neglected. Chamber volumes and pressures are computed from the junction flow.
+export const PV_LAG = 0.03;      // s
+function lagVenous(beats, y0) {
+  let y = y0;
+  for (const b of beats) {
+    const Q = b.rec.Qla, a = b.dt / (PV_LAG + b.dt), out = new Array(Q.length);
+    if (y === undefined) y = Q[0];
+    // a steady beat is periodic, so the first pass supplies the flow carried over from the beat before
+    for (let pass = y0 === undefined ? 0 : 1; pass < 2; pass++) for (let i = 0; i < Q.length; i++) { y += a * (Q[i] - y); out[i] = y; }
+    b.rec.Qla = out;
+  }
+  return y;
+}
+
 // Solve one condition. In AF the steady state at the mean rate is followed by a run of irregular beats,
 // each started from the end of the one before, and the hemodynamics are the average over the run
 // (a short RR fills less, and the next beat ejects less).
 export function solveCond(base, cond = {}, warm) {
   const q = condParams(base, cond);
   const r = simulate(q, warm ? { state: warm.state, slow: warm.slow } : {});
-  if (cond.rhythm !== 'af' || cond.regular) return { r, q, beats: [r] };
+  if (cond.rhythm !== 'af' || cond.regular) { lagVenous([r]); return { r, q, beats: [r] }; }
   const beats = [];
   // the run starts from the steady state, so the beat before the first is the steady beat itself
   let s = r.state, prev = r;
@@ -165,6 +189,7 @@ export function solveCond(base, cond = {}, warm) {
     const b = simulate({ ...q, hr: q.hr / f }, { state: s, slow: r.slow, holdSlow: true, maxBeats: 0, dt: 0.001, prev });
     beats.push(b); s = b.endState; prev = b;
   }
+  lagVenous(beats, lagVenous([r]));
   return { r, q, beats };
 }
 
@@ -223,13 +248,18 @@ export function echo(r) {
   const DT = Qmv[i4] > 0.7 * E || !(slope > 0) ? NaN : (Qmv[i9] / slope + (i9 - iE) * dt) * 1000;
   // S: peak pulmonary venous inflow from the QRS to mitral valve opening (ventricular systole and
   // isovolumic relaxation); D: peak inflow after mitral valve opening (inflow reverses during atrial
-  // contraction, so the atrial reversal cannot be taken for D, and a D wave fused with A is still measured)
-  let S = 0, D = 0;
+  // contraction, so the atrial reversal cannot be taken for D, and a D wave fused with A is still measured).
+  // When the QRS interrupts filling, as in AF, inflow is still falling from the D wave of the beat before
+  // as systole begins; that inflow is not part of S, which is measured from where the fall ends. A D wave
+  // that is still rising at the next QRS has no peak (Dcut), and the AF average leaves such beats out.
+  let S = 0, D = 0, iD = -1;
   const iSD = iMVO >= 0 ? iMVO : Math.round((r.tEs + 0.12) / dt);
-  for (let i = 0; i < n; i++) {
+  let iS0 = 0; while (iS0 < iSD - 1 && r.rec.Qla[iS0 + 1] < r.rec.Qla[iS0]) iS0++;
+  for (let i = iS0; i < n; i++) {
     const q = r.rec.Qla[i];
-    if (i < iSD) { if (q > S) S = q; } else if (q > D) D = q;
+    if (i < iSD) { if (q > S) S = q; } else if (q > D) { D = q; iD = i; }
   }
+  const Dcut = iD >= n - 2;
   let rvra = 0;
   for (let i = 0; i < n; i++) rvra = Math.max(rvra, Prv[i] - Pra[i]);
   const tauMs = r.lv.tau * 1000;
@@ -245,10 +275,13 @@ export function echo(r) {
   // 30 ms or more indicates a raised LV end-diastolic pressure (Nagueh 2016), and unlike the velocities it
   // follows end-diastolic rather than mean LA pressure.
   let arDur = 0, aDur = 0, arPeak = 0;
+  // atrial activation ends shortly after the QRS, and the lagged reversal outlasts it
+  let iAoff = 0; while (iAoff < n && aAct[iAoff] > 0.02) iAoff++;
+  const tail = iAoff > 0 ? iAoff + Math.round(3 * PV_LAG / dt) : 0;
   for (let i = 0; i < n; i++) {
-    if (aAct[i] <= 0.02) continue;
-    if (r.rec.Qla[i] < -1) { arDur += dt; arPeak = Math.max(arPeak, -r.rec.Qla[i]); }
-    if (Qmv[i] > 1) aDur += dt;
+    const active = aAct[i] > 0.02;
+    if ((active || i < tail) && r.rec.Qla[i] < -1) { arDur += dt; arPeak = Math.max(arPeak, -r.rec.Qla[i]); }
+    if (active && Qmv[i] > 1) aDur += dt;
   }
   // L wave: mid-diastolic inflow between the deceleration of E and atrial contraction. A velocity of
   // 50 cm/s or more occurs with markedly delayed relaxation and a raised LA pressure (ASE 2025).
@@ -266,7 +299,7 @@ export function echo(r) {
     ep, epSept, epAvg, ap: 9 * aVol / AVOL_N, Eep: Ev / ep, EepSept: Ev / epSept, EepAvg: Ev / epAvg,
     LARS, pMvo, Lwave, arDur: arDur * 1000, aDur: aDur * 1000, arMinusA: (arDur - aDur) * 1000, arPeak: arPeak / PV_AREA_N,
     LAVI: LA_SCALE * laMax / BSA,
-    TRv: Math.sqrt(Math.max(0, rvra) / 4), SD: D > 0 ? S / D : Infinity, S, D,
+    TRv: Math.sqrt(Math.max(0, rvra) / 4), SD: D > 0 ? S / D : Infinity, S, D, Dcut,
     pcwpNagueh: 1.24 * (Ev / ep) + 1.9,        // Nagueh 1997 regression, PCWP = 1.24·E/Ea + 1.9
     tauMs,
   };
@@ -283,6 +316,7 @@ export function echo(r) {
 let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
 {
   const r = simulate(GRADES[0].params);
+  lagVenous([r]);
   const { t, Qmv, aAct, Plv, Vla, Qla } = r.rec, n = t.length;
   let v = 0;
   for (let i = 0; i < n; i++) if (aAct[i] > 0.02) v += Qmv[i] * r.dt;
@@ -292,7 +326,8 @@ let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
   PMVO_N = (iMVO >= 0 ? Plv[iMVO] : r.lv.EDP) - (r.params.ppl || 0);
   const laMax = Math.max(...Vla), laMin = Math.min(...Vla);
   LARS_SCALE = LARS_N / (100 * (laMax - laMin) / laMax);
-  PV_AREA_N = Math.max(...Qla) / 55;     // peak systolic pulmonary venous velocity of 55 cm/s in the normal
+  // peak systolic pulmonary venous velocity of 55 cm/s in the normal
+  PV_AREA_N = Math.max(...Qla.slice(0, iMVO >= 0 ? iMVO : n)) / 55;
 }
 // The pulmonary venous Doppler display divides by the same area, so a velocity on the image equals the readout.
 export const PV_AREA = PV_AREA_N;
@@ -367,6 +402,9 @@ export function readout(sol) {
     const m = (k) => { const v = all.map((x) => x[k]).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
     e = { ...all[0] };
     for (const k of ['E', 'A', 'DT', 'IVRT', 'ep', 'ap', 'LAVI', 'TRv', 'S', 'D', 'tauMs', 'epSept', 'epAvg', 'LARS', 'PASP']) e[k] = m(k);
+    // D is the mean of the D waves that reach their peak; if the QRS interrupts every one, the mean of them all
+    const whole = all.filter((x) => !x.Dcut);
+    if (whole.length) e.D = whole.reduce((a, x) => a + x.D, 0) / whole.length;
     e.SD = e.S / e.D;   // ratio of the mean waves; a mean of beat-by-beat ratios is dominated by short cycles
     e.EA = Infinity; e.Eep = e.E / e.ep; e.EepSept = e.E / e.epSept; e.EepAvg = e.E / e.epAvg; e.pcwpNagueh = 1.24 * e.Eep + 1.9; e.grade = null;
     e.lapHigh = [e.Eep > CUT.Eep, e.TRv > CUT.TR, e.LAVI > CUT.LAVI].filter(Boolean).length >= 2;
