@@ -71,7 +71,7 @@ export const GRADES = [
   { id: 1, key: 'g1', roman: 'I', label: 'Grade I: impaired relaxation', short: 'Grade I', params: { ...G1, mvArea: MV_AREA },
     text: 'Impaired relaxation at a normal filling pressure. With τ near 70 ms, LV pressure is still falling at mitral valve opening, the early transmitral gradient narrows and E declines, while a stronger atrial kick raises A; E/A falls below 0.8 and the deceleration time lengthens. Mean LA pressure remains normal at rest.' },
   { id: 2, key: 'g2', roman: 'II', label: 'Grade II: pseudonormal', short: 'Grade II',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.064, lvBeta: 0.038, lvA: 0.27, lvEes: 3.1, lvMass: 1.35, laV0: 50, laPiso: 19, pvSleeve: 4, laEmax: 4, laEmin: 0.34,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.064, lvBeta: 0.038, lvA: 0.27, lvEes: 3.1, lvMass: 1.35, laV0: 60, laPiso: 19, pvSleeve: 4, laEmax: 4, laEmin: 0.34,
       vStressed: 950, svr: 1.25, cSys: 0.85, pvr: 0.06 },
     text: 'The pseudonormal pattern. Relaxation remains slow and chamber stiffness has increased, but a raised mean LA pressure restores the early transmitral gradient and returns E/A to the normal range. The relatively preload-independent indices stay abnormal: e′ is low, E/e′ is raised and the LA is enlarged. Preload reduction uncovers the impaired relaxation pattern.' },
   { id: 3, key: 'g3', roman: 'III', label: 'Grade III: restrictive, reversible', short: 'Grade III',
