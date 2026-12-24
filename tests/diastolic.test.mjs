@@ -2,12 +2,12 @@
 // every number quoted on diastolic.html, and that the shipped cohort data match the code.
 // Run with: node tests/diastolic.test.mjs
 import { simulate } from '../site/js/engine.js';
-import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, CUT25, SBT, VENT, ISCHEMIA, CONSEQ, lapAf2025, PV_AREA, echo as echoOf } from '../site/js/diastcore.js';
+import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, CUT25, SBT, VENT, ISCHEMIA, CONSEQ, lapAf2025, PV_AREA, FS, V_MIN, echo as echoOf } from '../site/js/diastcore.js';
 import { readFileSync } from 'node:fs';
 import { COHORT } from '../site/js/diastdata.js';
 import { QUESTIONS } from '../site/js/diastquiz.js';
 import { consequences } from '../site/js/diastcore.js';
-import { CASES, play, solved, ci, shown, available, outcome, teach, MAX_ACTIONS, SBP_LOW, RATE_OK } from '../site/js/diastgame.js';
+import { CASES, play, solved, ci, shown, available, outcome, teach, stressed, bedside, MAX_ACTIONS, SBP_LOW, SBP_SHOCK, RATE_OK, RATE_SET, SV_STEP, NTG } from '../site/js/diastgame.js';
 
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -351,8 +351,14 @@ check('low output flagged below CI 2.2', cq({ ...O[0], CO: 3.9 }).perf === 1 && 
   check('ward, normal ventricle, 1 L down: fluid reaches the goal', one('dry', 'fluid').goal);
   check('ward, normal ventricle: fluid raises cardiac index and moves mean LA pressure by less than 4 mmHg',
     ci(one('dry', 'fluid').o) > ci(play(C.dry, [])[0].o) && one('dry', 'fluid').dLAP < 4, one('dry', 'fluid').dLAP.toFixed(1));
-  check('ward, normal ventricle: a diuretic misses the goal and nitroglycerin lowers systolic pressure below 90 mmHg',
-    outcome(one('dry', 'diuretic')) === 'short' && one('dry', 'ntg').harm && shown(one('dry', 'ntg').o).sbp < SBP_LOW);
+  check('ward, normal ventricle: nitroglycerin lowers systolic pressure below 90 mmHg', one('dry', 'ntg').harm && shown(one('dry', 'ntg').o).sbp < SBP_LOW);
+  check('ward: the model simulates no stressed volume below 250 mL, and 40% of a liter of fluid or diuresis is stressed volume', V_MIN === 250 && FS === 0.4);
+  check('ward, normal ventricle 1 L down: no diuretic is offered, as a liter cannot be removed above the minimum stressed volume',
+    !C.dry.actions.some((a) => a.id === 'diuretic') && stressed(C.dry, C.dry.start) - FS * 1000 < V_MIN, stressed(C.dry, C.dry.start).toFixed(0));
+  check('ward: a third liter of diuresis in a row is not offered in the congested grade II patient, with the reason shown',
+    !available(C.wet, play(C.wet, ['diuretic', 'diuretic']).at(-1).cond).some((a) => a.id === 'diuretic') && /smallest circulating volume/.test(C.wet.actions.find((a) => a.id === 'diuretic').off));
+  check(`ward: rate control aims for ${RATE_SET}/min and the simulated beats average 79/min`, RATE_SET === 80 && shown(one('af', 'slow').o).hr === 79, String(shown(one('af', 'slow').o).hr));
+  check('ward: the feedback treats a change in stroke volume of less than 8% as little', SV_STEP === 0.08);
   check('ward, grade II congested: a diuretic and nitroglycerin reach the goal and fluid crosses the limit',
     one('wet', 'diuretic').goal && one('wet', 'ntg').goal && one('wet', 'fluid').harm);
   q('ward: nitroglycerin lowers mean LA pressure in the congested grade II patient (VMAC: −3.8 mmHg, placebo −2)', -one('wet', 'ntg').dLAP, 4.2, 0.05);
@@ -386,7 +392,7 @@ check('low output flagged below CI 2.2', cq({ ...O[0], CO: 3.9 }).perf === 1 && 
   // The feedback is written from the displayed numbers: each quantity it reports moved the way it says,
   // and the mechanism agrees with the direction of stroke volume and with the present rhythm and rate.
   const moved = (t, name, b, a, fmt = String) => t.includes(a === b ? `${name} stays at ${fmt(a)}` : `${name} ${a > b ? 'rises' : 'falls'} from ${fmt(b)} to ${fmt(a)}`);
-  let said = true, rhythm = true, flowOk = true, complete = true, repeats = true;
+  let said = true, rhythm = true, flowOk = true, complete = true, repeats = true, acted = true, explained = true, floor = true, signs = true, missed = true;
   for (const [c, ids] of runs) {
     const st = play(c, ids), s = st.at(-1), b = shown(st.at(-2).o), a = shown(s.o), t = s.why, id = ids.at(-1);
     if (t.length < 60 || /NaN|undefined|null/.test(t)) complete = false;
@@ -400,20 +406,50 @@ check('low output flagged below CI 2.2', cq({ ...O[0], CO: 3.9 }).perf === 1 && 
     if (/still atrial fibrillation/.test(t) && s.cond.rhythm !== 'af') rhythm = false;
     if (/atrial contraction returns/.test(t) && s.cond.rhythm === 'af') rhythm = false;
     // statements about stroke volume in the mechanism
-    const mech = s.mech || '';
-    if (/costs no stroke volume|costs little stroke volume|adds little to stroke volume/.test(mech) && Math.abs(a.sv - b.sv) >= 0.08 * b.sv) flowOk = false;
-    if (/ejected as a larger stroke volume|Stroke volume rises because/.test(mech) && a.sv <= b.sv) flowOk = false;
-    if (/Stroke volume falls with|now costs stroke volume|lowers stroke volume and blood pressure/.test(mech) && a.sv >= b.sv) flowOk = false;
-    if (/blood pressure falls further|lowers the blood pressure/.test(mech) && a.sbp >= b.sbp) flowOk = false;
-    // the same mechanism is not printed twice for one patient
-    const printed = st.slice(1).filter((x) => x.mech && x.why.includes(x.mech)).map((x) => x.mech);
+    const mech = s.told || '';
+    if (/costs little stroke volume|adds little to stroke volume|[Ss]troke volume (is unchanged|changes little)/.test(mech) && Math.abs(a.sv - b.sv) >= SV_STEP * b.sv) flowOk = false;
+    if (/stroke volume is unchanged/i.test(mech) && a.sv !== b.sv) flowOk = false;
+    if (/ejected as a larger stroke volume|Stroke volume rises (because|with the liter|a little)|again raises stroke volume/.test(mech) && a.sv <= b.sv) flowOk = false;
+    if (/lowers stroke volume|costs stroke volume|[Ss]troke volume falls with (it|the atrial pressure)|stroke volume and blood pressure fall again/.test(mech) && a.sv >= b.sv) flowOk = false;
+    if (/blood pressure falls further|lowers the blood pressure|the blood pressure again|blood pressure fall again|blood pressure together/.test(mech) && a.sbp >= b.sbp) flowOk = false;
+    if (/lowers the filling pressure|lowers filling pressure/.test(mech) && a.lap >= b.lap) flowOk = false;
+    if (/raises filling pressure|[Ff]illing pressure rises/.test(mech) && a.lap <= b.lap) flowOk = false;
+    // a mechanism sentence is printed in full once for one patient; later uses take the shorter wording
+    const printed = st.slice(1).filter((x) => x.told && x.told === x.mech).map((x) => x.mech);
     if (new Set(printed).size !== printed.length) repeats = false;
+    // every treatment changes the patient, and a step that changes the patient much, loses the goal or
+    // crosses a limit carries a mechanism
+    if (id !== 'wait' && JSON.stringify(a) === JSON.stringify(b)) acted = false;
+    if (id !== 'wait' && !s.quiet && !s.told) explained = false;
+    // the condition carried forward is one the model simulates
+    if (st.some((x) => stressed(c, x.cond) < V_MIN - 1e-9)) floor = false;
+    // bedside findings and the reason a patient is not at the goal follow the displayed values
+    if (!/^The patient .+\.$/.test(s.signs) || /undefined|null|NaN|,,| and\./.test(s.signs)) signs = false;
+    if (/drowsy/.test(s.signs) !== (a.sbp < SBP_SHOCK)) signs = false;
+    if (/light-headed at rest/.test(s.signs) && !(a.sbp < SBP_LOW || a.ci < 1.5)) signs = false;
+    if (/lies flat without breathlessness|breathes comfortably|less breathlessness/.test(s.signs) && a.lap > c.lapMax) signs = false;
+    if (/regular pulse/.test(s.signs) && !/irregular/.test(s.signs) && s.cond.rhythm === 'af') signs = false;
+    if ((s.miss === '') !== s.goal) missed = false;
   }
   check(`ward: every explanation is complete (${runs.length} sequences)`, complete);
   check('ward: each explanation reports mean LA pressure, stroke volume and cardiac index as they moved', said);
   check('ward: no explanation names a rhythm or rate the patient does not have', rhythm);
   check('ward: no mechanism contradicts the direction of stroke volume or blood pressure', flowOk);
-  check('ward: a mechanism is not repeated word for word for the same patient', repeats);
+  check('ward: a mechanism is printed in full once for the same patient', repeats);
+  check('ward: every treatment changes at least one displayed value', acted);
+  check('ward: every step with a large change, a lost goal or a crossed limit carries a mechanism', explained);
+  check('ward: no condition carries a stressed volume below the minimum the model simulates', floor);
+  check('ward: nitroglycerin removes 300 mL of stressed volume in the congested patient and only the 55 mL above the minimum in the normal ventricle 1 L down',
+    NTG.venous === 300 && -one('wet', 'ntg').cond.recruit === 300 && Math.abs(-one('dry', 'ntg').cond.recruit - 55) < 0.5, String(-one('dry', 'ntg').cond.recruit));
+  check('ward: the bedside findings follow the displayed values', signs);
+  check('ward: the bedside findings at presentation match each story',
+    /light-headed on standing and has flat neck veins/.test(play(C.dry, [])[0].signs) && /cannot lie flat .* crackles at both lung bases/.test(play(C.wet, [])[0].signs)
+    && /breathless crossing a room .* cool hands/.test(play(C.cold, [])[0].signs) && /light-headed, and still has palpitations/.test(play(C.af, [])[0].signs));
+  check('ward: a patient who is not at the goal is told which value keeps them from it', missed);
+  check('ward, normal ventricle: a third liter overshoots mean LA pressure and is reported as not at the goal, with distended neck veins',
+    (() => { const s = play(C.dry, ['fluid', 'fluid', 'fluid']).at(-1); return outcome(s) === 'off' && /mean LA pressure is above 12 mmHg/i.test(s.miss) && !/cardiac index/.test(s.miss) && /distended neck veins/.test(s.signs); })());
+  check('ward: the third liter of fluid in the normal ventricle and the second in fast AF are explained',
+    !!play(C.dry, ['fluid', 'fluid', 'fluid']).at(-1).told && !!play(C.af, ['fluid', 'fluid']).at(-1).told);
   check('ward: goal and limits are judged on the displayed values',
     solved(C.dry, ['fluid', 'fluid']) && shown(play(C.dry, ['fluid', 'fluid'])[2].o).lap === 12);
   check('ward, grade IV: at the goal the patient is still above the congestion threshold and below the low-flow threshold',

@@ -751,6 +751,8 @@ td.flagged { color: var(--flag); font-weight: 600; }
 .wd-pred-r { font-size: 0.92rem; color: var(--text-muted); }
 .wd-warn { color: var(--flag); font-weight: 600; }
 .wd-goal { color: var(--trace-vol); font-weight: 600; }
+.wd-off { color: var(--text-muted); font-weight: 600; }
+.wd-signs { font-style: italic; }
 .wd-pred { margin-top: 14px; }
 .wd-pred .status { margin: 4px 0 0; }
 .wd-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; margin: 10px 0; }
