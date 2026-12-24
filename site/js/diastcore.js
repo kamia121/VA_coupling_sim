@@ -294,6 +294,8 @@ let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
   LARS_SCALE = LARS_N / (100 * (laMax - laMin) / laMax);
   PV_AREA_N = Math.max(...Qla) / 55;     // peak systolic pulmonary venous velocity of 55 cm/s in the normal
 }
+// The pulmonary venous Doppler display divides by the same area, so a velocity on the image equals the readout.
+export const PV_AREA = PV_AREA_N;
 
 // ASE/EACVI 2016 cutoffs, applied to the model's echo (lateral e′ and lateral E/e′ only, since the model
 // has one e′). Returns 0 (normal), 1, 2, 3 and whether the pattern could be graded.

@@ -6,7 +6,7 @@
 // The text page sends a question's case to an open simulator window on a BroadcastChannel; when none
 // answers, the link opens the simulator in a named window with the case in the URL hash.
 import { simulate, NORMAL, pvRelations } from './engine.js';
-import { GRADES, MV_AREA, CUT, CUT25, LAP_WET, SURGE, SBT, VENT, ISCHEMIA, VALSALVA, COURSE, BSA, CONSEQ, solveCond, readout, condParams, consequences, lapAf2025 } from './diastcore.js';
+import { GRADES, MV_AREA, PV_AREA, CUT, CUT25, LAP_WET, SURGE, SBT, VENT, ISCHEMIA, VALSALVA, COURSE, BSA, CONSEQ, solveCond, readout, condParams, consequences, lapAf2025 } from './diastcore.js';
 import { QUESTIONS } from './diastquiz.js';
 import { COHORT } from './diastdata.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
@@ -257,7 +257,6 @@ function drawTDI() {
   if (st.rhythm !== 'af') { const iA = peakIdx(s.v, Math.round(n0 * 0.8), n0, -1); if (iA >= 0 && s.v[iA] < -1) mark(g, x0 + iA, yb - s.v[iA] * px, 'a′', false); }
 }
 // Pulmonary venous flow into the LA: systolic (S) and diastolic (D) forward waves, atrial reversal (Ar).
-const PV_AREA = (() => { let m = 0; const r = NORM; for (let i = 0; i < r.rec.t.length; i++) m = Math.max(m, r.rec.Qla[i]); return m / 55; })();
 function drawPV() {
   const { g, w, h } = screen('scr-pv');
   const x0 = 40, pw = w - x0 - 10, top = 26, yb = top + (h - 70) * 0.72, vmax = 80, px = (yb - top) / vmax;
