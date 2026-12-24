@@ -172,7 +172,9 @@ function drawTrace(plot, sw, s, lo, hi, step, label, options) {
   g.fillStyle = '#EB9B52'; g.font = '600 12px system-ui'; g.textAlign = 'center';
   g.strokeStyle = '#111412'; g.lineWidth = 2; g.lineJoin = 'round';
   return (i, text, above = true) => {
-    const x = x0 + i * pw / n, y = yb - s.v[i] * px + (above ? -6 : 16);
+    // The tissue band is centered on the velocity, so its labels also clear the outer half of the band.
+    const band = options.mode === 'tdi' ? 3.5 * (0.26 + 0.012 * Math.abs(s.v[i])) * px : 0;
+    const x = x0 + i * pw / n, y = Math.min(bottom + 10, yb - s.v[i] * px + (above ? -6 - band : 16 + band));
     g.strokeText(text, x, y); g.fillText(text, x, y);
   };
 }
