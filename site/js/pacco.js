@@ -156,11 +156,11 @@ const TOGGLES = [
 const EFFECT = {
   short: `Each injection delivers ${TD.vShort} mL while the computer assumes ${TD.vSet} mL. The area under the curve falls by one fifth, and the reported cardiac output is 25% higher than it would be with a full syringe.`,
   warm: `The injectate is at ${TD.tRoom} °C instead of ${TD.tIced} °C, which reduces the blood–injectate temperature difference from ${TD.tBlood - TD.tIced} to ${TD.tBlood - TD.tRoom} °C. The expected output is unchanged, but the smaller signal widens the scatter between injections.`,
-  low: `True cardiac output is set to ${TD.lowCO} L/min with the pressures of the selected patient. The curve peaks late and washes out slowly, and the part of the tail after ${TD.window} s is not integrated, so the reported output is higher than the true value.`,
-  resp: 'Flow at the moment of injection differs between injections, which scatters the three values. Injections should be made at a consistent point in the respiratory cycle.',
-  shunt: 'Two errors act together. Flow past the thermistor is pulmonary blood flow, which exceeds systemic flow by the shunted volume, and indicator that has crossed the shunt returns to the pulmonary artery before washout is complete. Integration stops when recirculation arrives, so the measured area is too small. The reported value is higher than systemic cardiac output, and only the second of these two errors is represented here.',
-  tr: { under: 'The curve is prolonged and its area enlarged by the ratio that Cigarroa and colleagues measured, so the reported output is about 15% lower than the true value.',
-    same: 'The curve is prolonged but its area is preserved, in keeping with the series in which TR did not affect agreement with the Fick method.' },
+  low: `True cardiac output is ${TD.lowCO} L/min at the selected patient’s pressures. The curve peaks late, and the indicator washes out slowly. Integration stops at ${TD.window} s, so the recorded area is too small and the reported cardiac output exceeds the true value.`,
+  resp: 'Blood flow varies during the respiratory cycle. Injecting at different phases of the cycle increases the scatter among the three measurements. Injections should be made at a consistent point in the respiratory cycle.',
+  shunt: 'Two errors act together. Flow past the thermistor is pulmonary blood flow, which exceeds systemic flow by the shunt flow, and indicator that has crossed the shunt returns to the pulmonary artery before washout is complete. Integration stops when recirculation arrives, so the measured area is too small. Only the second of these errors is represented in the number shown, which exceeds systemic cardiac output.',
+  tr: { under: 'The curve is prolonged and its area enlarged by the ratio of the two cardiac outputs that Cigarroa and colleagues measured, so the reported output is about 15% lower than the true value.',
+    same: 'The curve is prolonged, and the model assumes that its area is preserved, in keeping with the series in which TR did not affect agreement with the Fick method.' },
 };
 const COLORS = ['#E8D35F', 'rgba(232,211,95,0.65)', 'rgba(232,211,95,0.4)'];
 

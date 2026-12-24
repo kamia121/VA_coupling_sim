@@ -265,6 +265,7 @@ export function echo(r) {
     pcwpNagueh: 1.24 * (Ev / ep) + 1.9,        // Nagueh 1997 regression, PCWP = 1.24·E/Ea + 1.9
     tauMs,
   };
+  out.PASP = 4 * out.TRv * out.TRv + r.hemo.RAP - (r.params.ppl || 0);   // echo estimate, 4v² + RAP
   out.grade = gradeFromEcho(out);
   // raised LAP by the three supporting criteria (the only route when there is no A wave)
   out.lapHigh = [out.Eep > CUT.Eep, out.TRv > CUT.TR, out.LAVI > CUT.LAVI].filter(Boolean).length >= 2;
@@ -303,21 +304,22 @@ export function gradeFromEcho(d) {
   return d.ep < CUT.ep ? 1 : 0;
 }
 
-// The 2025 ASE update (Nagueh 2025). Mean LA pressure is estimated from three variables: a reduced e′
-// (septal ≤ 6, lateral ≤ 7 or average ≤ 6.5 cm/s), a raised average E/e′ (> 14), and a peak TR velocity
-// of 2.8 m/s or more. With all three abnormal the LA pressure is raised, and E/A then separates grade II
-// from grade III. With none abnormal it is normal. A reduced e′ alone, with E/A ≤ 0.8, is grade I. The
-// discordant combinations go to the supplementary variables, where LA reservoir strain ≤ 18%, pulmonary
-// venous S/D ≤ 0.67, LA volume index > 34 mL/m² or IVRT ≤ 70 ms indicates a raised LA pressure.
-// The update states that this approach does not apply in atrial fibrillation, which has criteria of its
-// own (septal E/e′ ≥ 11, TR velocity > 2.8 m/s, a deceleration time under 160 ms with a depressed ejection
-// fraction, IVRT ≤ 65 ms); LA reservoir strain is not used there.
-export const CUT25 = { epSept: 6, epLat: 7, epAvg: 6.5, EepAvg: 14, TR: 2.8, LARS: 18, SD: 0.67, LAVI: 34, IVRT: 70,
-  EA_low: 0.8, EA_high: 2, afEepSept: 11, afDT: 160, afIVRT: 65 };
+// The 2025 ASE update (Nagueh 2025). Sinus rhythm (Figure 3): three findings, a reduced e′ (septal ≤ 6,
+// lateral ≤ 7 or average ≤ 6.5 cm/s), a raised E/e′ (septal ≥ 15, lateral ≥ 13 or average ≥ 14) and a
+// raised TR velocity (≥ 2.8 m/s, or PASP ≥ 35 mmHg). All three mean a raised LA pressure and E/A separates
+// grade II from III; none means normal; a reduced e′ alone with E/A ≤ 0.8 is grade I. Other combinations
+// go to the supplementary variables, any one of which indicates a raised LA pressure: LA reservoir strain
+// ≤ 18%, pulmonary venous S/D ≤ 0.67, LA volume index > 34 mL/m², with IVRT ≤ 70 ms as an alternative.
+// Atrial fibrillation (Figure 8): E ≥ 100 cm/s, septal E/e′ > 11, TR > 2.8 m/s or PASP > 35 mmHg and
+// DT ≤ 160 ms. None or one is normal, three or four raised. With two, LA reservoir strain < 18%, pulmonary
+// venous S/D < 1 and BMI > 30 kg/m² decide: two or more raised, none normal, one indeterminate. The model
+// has no BMI, so it is treated as unavailable.
+export const CUT25 = { epSept: 6, epLat: 7, epAvg: 6.5, EepSept: 15, EepLat: 13, EepAvg: 14, TR: 2.8, PASP: 35,
+  LARS: 18, SD: 0.67, LAVI: 34, IVRT: 70, EA_low: 0.8, EA_high: 2, afE: 100, afEepSept: 11, afDT: 160, afSD: 1 };
 export function lap2025(d) {
   const lowEp = d.epSept <= CUT25.epSept || d.ep <= CUT25.epLat || d.epAvg <= CUT25.epAvg;
-  const highRatio = d.EepAvg > CUT25.EepAvg;
-  const highTR = d.TRv >= CUT25.TR;
+  const highRatio = d.EepSept >= CUT25.EepSept || d.Eep >= CUT25.EepLat || d.EepAvg >= CUT25.EepAvg;
+  const highTR = d.TRv >= CUT25.TR || d.PASP >= CUT25.PASP;
   const sup = [d.LARS <= CUT25.LARS, d.SD <= CUT25.SD, d.LAVI > CUT25.LAVI, d.IVRT <= CUT25.IVRT];
   const nSup = sup.filter(Boolean).length;
   const n = [lowEp, highRatio, highTR].filter(Boolean).length;
@@ -336,11 +338,15 @@ export function lap2025(d) {
   }
   return out;
 }
-// The same update's criteria for atrial fibrillation, where the algorithm above does not apply.
-export function lapAf2025(d, ef) {
-  const items = [d.EepSept >= CUT25.afEepSept, d.TRv > CUT25.TR, d.IVRT <= CUT25.afIVRT,
-    Number.isFinite(d.DT) && d.DT < CUT25.afDT && ef < 0.5];
-  return { afCriteria: items, afHigh: items.filter(Boolean).length >= 2 };
+// The same update's algorithm for atrial fibrillation (Figure 8); see the note above CUT25.
+export function lapAf2025(d) {
+  const items = [d.E >= CUT25.afE, d.EepSept > CUT25.afEepSept, d.TRv > CUT25.TR || d.PASP > CUT25.PASP,
+    Number.isFinite(d.DT) && d.DT <= CUT25.afDT];
+  const n = items.filter(Boolean).length;
+  const second = [d.LARS < CUT25.LARS, d.SD < CUT25.afSD];
+  const n2 = second.filter(Boolean).length;
+  const af = n >= 3 ? 'raised' : n <= 1 ? 'normal' : n2 >= 2 ? 'raised' : n2 === 0 ? 'normal' : 'indeterminate';
+  return { afCriteria: items, afSecond: second, afLap: af };
 }
 
 // Everything the page and the cohort read, for one solved condition. In AF the Doppler values are
@@ -353,9 +359,9 @@ export function readout(sol) {
     const all = beats.map(echo).filter((x) => x.E > 1);
     const m = (k) => { const v = all.map((x) => x[k]).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
     e = { ...all[0] };
-    for (const k of ['E', 'A', 'DT', 'IVRT', 'ep', 'ap', 'LAVI', 'TRv', 'S', 'D', 'tauMs']) e[k] = m(k);
+    for (const k of ['E', 'A', 'DT', 'IVRT', 'ep', 'ap', 'LAVI', 'TRv', 'S', 'D', 'tauMs', 'epSept', 'epAvg', 'LARS', 'PASP']) e[k] = m(k);
     e.SD = e.S / e.D;   // ratio of the mean waves; a mean of beat-by-beat ratios is dominated by short cycles
-    e.EA = Infinity; e.Eep = e.E / e.ep; e.pcwpNagueh = 1.24 * e.Eep + 1.9; e.grade = null;
+    e.EA = Infinity; e.Eep = e.E / e.ep; e.EepSept = e.E / e.epSept; e.EepAvg = e.E / e.epAvg; e.pcwpNagueh = 1.24 * e.Eep + 1.9; e.grade = null;
     e.lapHigh = [e.Eep > CUT.Eep, e.TRv > CUT.TR, e.LAVI > CUT.LAVI].filter(Boolean).length >= 2;
   } else e = echo(r);
   const o = {

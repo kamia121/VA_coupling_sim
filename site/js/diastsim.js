@@ -285,7 +285,7 @@ function echoTable() {
     ['Septal e′', `${f1(e.epSept)} cm/s`, e.epSept <= CUT25.epSept ? `≤ ${CUT25.epSept}` : null],
     ['Average e′', `${f1(e.epAvg)} cm/s`, e.epAvg <= CUT25.epAvg ? `≤ ${CUT25.epAvg}` : null],
     ['Lateral E/e′', f1(e.Eep), e.Eep > CUT.Eep ? `> ${CUT.Eep}` : null],
-    ['Average E/e′', f1(e.EepAvg), e.EepAvg > CUT25.EepAvg ? `> ${CUT25.EepAvg}` : null],
+    ['Average E/e′', f1(e.EepAvg), e.EepAvg >= CUT25.EepAvg ? `≥ ${CUT25.EepAvg}` : null],
     ['Peak TR velocity', `${f2(e.TRv)} m/s`, e.TRv > CUT.TR ? `> ${CUT.TR}` : null],
     ['LA volume index', `${f0(e.LAVI)} mL/m²`, e.LAVI > CUT.LAVI ? `> ${CUT.LAVI}` : null],
     ['LA reservoir strain', `${f0(e.LARS)}%`, e.LARS <= CUT25.LARS ? `≤ ${CUT25.LARS}%` : null],
@@ -298,9 +298,10 @@ function echoTable() {
     ? `${why}; ${e.lapHigh ? 'two or more supporting criteria are consistent with a raised LA pressure.' : 'the supporting criteria are not consistent with a raised LA pressure.'}`
     : e.grade === 0 ? 'Normal diastolic function.' : e.grade === 1 ? 'Grade I: impaired relaxation, normal LA pressure.'
       : e.grade === 2 ? 'Grade II: raised LA pressure (pseudonormal).' : 'Grade III: restrictive filling, raised LA pressure.';
-  const af25 = af ? lapAf2025(e, st.cur.EF) : null;
+  const af25 = af ? lapAf2025(e) : null;
+  const n1 = af ? af25.afCriteria.filter(Boolean).length : 0;
   const v25 = af
-    ? `The algorithm does not apply in atrial fibrillation. Of its four criteria for this rhythm, ${af25.afCriteria.filter(Boolean).length} of 4 are met, which ${af25.afHigh ? 'indicates a raised' : 'does not indicate a raised'} LA pressure.`
+    ? `Atrial fibrillation algorithm, primary findings present: ${n1} of 4${n1 === 2 ? `; secondary findings present: ${af25.afSecond.filter(Boolean).length} of the 2 the model has (it has no body mass index)` : ''}. ${af25.afLap === 'raised' ? 'LA pressure is raised' : af25.afLap === 'normal' ? 'LA pressure is normal' : 'LA pressure is indeterminate'}.`
     : e.merged ? 'E and A form one wave, so the pattern is not graded.'
       : `Mean LA pressure ${e.lap25 === 'raised' ? 'is raised' : 'is normal'} (${e.route25}); ${e.grade25 === 0 ? 'normal diastolic function' : `grade ${['', 'I', 'II', 'III'][e.grade25]}`}.`;
   $('#echo-table').innerHTML = `<table class="data metrics"><tbody>${rows.map(([k, v, fl]) => `<tr class="${fl ? 'flag' : ''}"><td>${k}</td><td class="num cur">${v}${fl ? ' *' : ''}</td></tr>`).join('')}

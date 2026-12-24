@@ -19,11 +19,11 @@ export const QUESTIONS = [
   {
     id: 'pseudo', topic: 'Echo', setup: { g: 2 },
     prompt: 'The mitral inflow shows E/A 1.6 with a deceleration time of 168 ms, which looks normal. Which finding shows that the LA pressure is raised?',
-    choices: [['ea', 'The E/A ratio itself'], ['dt', 'The deceleration time'], ['sup', 'A low e′ with a high E/e′ and an enlarged LA']],
+    choices: [['ea', 'The E/A ratio itself'], ['dt', 'The deceleration time'], ['sup', 'A low e′ with a high lateral E/e′ and an enlarged LA']],
     run() {
       const o = state(2), e = o.echo;
       const key = e.EA > CUT.EA_low && e.EA < CUT.EA_high && e.Eep > CUT.Eep && e.LAVI > CUT.LAVI ? 'sup' : 'ea';
-      return { key, explain: `This is the pseudonormal pattern of grade II. A mean LA pressure of ${f0(o.LAP)} mmHg restores the early transmitral gradient that slow relaxation had narrowed, so that E/A (${f2(e.EA)}) and the deceleration time (${f0(e.DT)} ms) fall in the normal range. Relaxation remains slow, and the relatively preload-independent indices remain abnormal, with an e′ of ${f1(e.ep)} cm/s, an E/e′ of ${f1(e.Eep)} and an LA volume index of ${f0(e.LAVI)} mL/m². These indices, and not the E/A ratio, identify the raised filling pressure.` };
+      return { key, explain: `This is the pseudonormal pattern of grade II. A mean LA pressure of ${f0(o.LAP)} mmHg restores the early transmitral gradient that slow relaxation had narrowed, so that E/A (${f2(e.EA)}) and the deceleration time (${f0(e.DT)} ms) fall in the normal range. Relaxation remains slow, and the relatively preload-independent indices remain abnormal, with a lateral e′ of ${f1(e.ep)} cm/s, a lateral E/e′ of ${f1(e.Eep)} and an LA volume index of ${f0(e.LAVI)} mL/m². These indices, and not the E/A ratio, identify the raised filling pressure.` };
     },
   },
   {
@@ -59,7 +59,7 @@ export const QUESTIONS = [
   },
   {
     id: 'fluid3', topic: 'Fluid', setup: { g: 3, vol: 500 },
-    prompt: 'A grade III patient with a mean LA pressure of 19 mmHg receives 500 mL of fluid. What happens?',
+    prompt: 'A grade III patient with a mean LA pressure of 19 mmHg receives 500 mL of fluid. How do cardiac output and mean LA pressure change?',
     choices: [['both', 'Cardiac output rises and LA pressure rises a little'], ['lap', 'Cardiac output barely changes and LA pressure rises by 3–4 mmHg'], ['none', 'Neither changes much']],
     run() {
       const a = state(3), b = state(3, { vol: 500 }), dco = pct(a.CO, b.CO), dl = b.LAP - a.LAP;
@@ -75,7 +75,7 @@ export const QUESTIONS = [
       const a1 = state(1), b1 = state(1, { vol: -1000 }), a3 = state(3), b3 = state(3, { vol: -1000 });
       const d1 = b1.CO - a1.CO, d3 = b3.CO - a3.CO;
       return { key: Math.abs(d1 - d3) < 0.15 ? 'same' : d1 < d3 ? 'g1' : 'g3',
-        explain: `Removing 1 L lowers cardiac output by ${f2(-d1)} L/min in grade I and by ${f2(-d3)} L/min in grade III. Mean LA pressure falls from ${f0(a1.LAP)} to ${f0(b1.LAP)} mmHg in grade I and from ${f0(a3.LAP)} to ${f0(b3.LAP)} mmHg in grade III. Starting from a normal filling pressure, the slowly relaxing grade I ventricle depends on preload and atrial contraction to reach its end-diastolic volume. The congested grade III ventricle operates on the plateau of its Frank–Starling relation and the steep limb of its EDPVR, so volume removal lowers filling pressure substantially with little loss of end-diastolic volume.` };
+        explain: `Removing 1 L lowers cardiac output by ${f2(-d1)} L/min in grade I and by ${f2(-d3)} L/min in grade III. The slowly relaxing grade I ventricle starts at a normal filling pressure and depends on preload and atrial contraction to reach its end-diastolic volume. Mean LA pressure falls from ${f0(a1.LAP)} to ${f0(b1.LAP)} mmHg. In grade III, the congested ventricle operates on the steep limb of its EDPVR and the plateau of its Frank–Starling relation. Mean LA pressure falls substantially, from ${f0(a3.LAP)} to ${f0(b3.LAP)} mmHg, with little loss of end-diastolic volume.` };
     },
   },
   {
@@ -96,7 +96,7 @@ export const QUESTIONS = [
     run() {
       const a = state(1, { breath: 'vent' }), b = state(1, { breath: 'sbt' }), c = state(2, { breath: 'vent' }), d = state(2, { breath: 'sbt' }), dl = b.LAP - a.LAP;
       return { key: dl < 5 ? 'normal' : b.echo.EA <= CUT.EA_low ? 'hidden' : 'pseudo',
-        explain: `The grade I pattern recorded during positive-pressure ventilation reflects the filling pressure under those loading conditions, with the raised pleural pressure impeding venous return. During the breathing trial, transmural LA pressure rises from ${f0(a.LAP)} to ${f0(b.LAP)} mmHg, yet E/A changes only from ${f2(a.echo.EA)} to ${f2(b.echo.EA)}. Withdrawal of ventilatory support increases venous return, labored inspiration increases LV transmural afterload, and the sinus rate rises to ${SBT.hr}/min. At this faster rate, atrial contraction begins before early filling has ended. Mitral inflow is still ${f0(b.echo.EatA)} cm/s when the atrium contracts, and this residual flow augments the A wave, so E and A increase together. Lateral E/e′ rises from ${f1(a.echo.Eep)} to ${f1(b.echo.Eep)} because e′, a relatively preload-independent surrogate of relaxation, rises far less than E. During ventilation, the ASE algorithm also assigns the grade II patient to grade ${c.echo.grade === 1 ? 'I' : c.echo.grade}. In that patient, transmural LA pressure rises from ${f0(c.LAP)} to ${f0(d.LAP)} mmHg during the trial, exceeding the ${CONSEQ.wet} mmHg threshold for pulmonary congestion.` };
+        explain: `During positive-pressure ventilation, elevated pleural pressure impedes venous return. The grade I pattern reflects filling pressure under those conditions. With ventilatory support withdrawn, venous return increases, labored inspiration raises LV transmural afterload, and the sinus rate rises to ${SBT.hr}/min. Transmural LA pressure rises from ${f0(a.LAP)} to ${f0(b.LAP)} mmHg, yet E/A changes only from ${f2(a.echo.EA)} to ${f2(b.echo.EA)}. At this faster rate, atrial contraction begins before early filling has ended. Mitral inflow is still ${f0(b.echo.EatA)} cm/s when the atrium contracts, and this residual flow augments the A wave, so E and A increase together. Lateral E/e′ rises from ${f1(a.echo.Eep)} to ${f1(b.echo.Eep)} because e′, a relatively preload-independent surrogate of relaxation, rises far less than E. Under positive-pressure ventilation, the ASE algorithm also classifies the grade II reference patient as grade ${c.echo.grade === 1 ? 'I' : c.echo.grade}. During the breathing trial, that patient's transmural LA pressure rises from ${f0(c.LAP)} to ${f0(d.LAP)} mmHg and exceeds the ${CONSEQ.wet} mmHg threshold for pulmonary congestion.` };
     },
   },
   {

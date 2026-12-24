@@ -2,7 +2,7 @@
 // every number quoted on diastolic.html, and that the shipped cohort data match the code.
 // Run with: node tests/diastolic.test.mjs
 import { simulate } from '../site/js/engine.js';
-import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, SBT, VENT, ISCHEMIA, CONSEQ } from '../site/js/diastcore.js';
+import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, SBT, VENT, ISCHEMIA, CONSEQ, lapAf2025 } from '../site/js/diastcore.js';
 import { COHORT } from '../site/js/diastdata.js';
 import { QUESTIONS } from '../site/js/diastquiz.js';
 import { consequences } from '../site/js/diastcore.js';
@@ -110,7 +110,22 @@ q('grade IV patients with no window', COHORT.grades[4].patients.filter((p) => !p
 check('afterload SV fall 10–13% in every grade', T.every((t) => t.aftSVpct < -9.5 && t.aftSVpct > -13.5), T.map((t) => t.aftSVpct.toFixed(1)).join(' '));
 q('afterload LAP, normal', T[0].aftLAP, 0.3, 0.06); q('afterload LAP, grade IV', T[4].aftLAP, 1.63, 0.06);
 q('surge LAP, normal', T[0].surgeLAP, 3.4, 0.06); q('surge LAP, grade II', T[2].surgeLAP, 4.79, 0.06); q('surge LAP, grade IV', T[4].surgeLAP, 6.33, 0.06);
-check('AF at 70/min lowers CO by 10–17%, most in grade IV', T.every((t) => t.af70CO <= -9.5 && t.af70CO >= -17.49 && t.af70CO >= T[4].af70CO), T.map((t) => t.af70CO.toFixed(1)).join(' '));
+{
+  const d = GRADES.map((g) => { const s = readout(solveCond(g.params, {})); return (readout(solveCond(g.params, { rhythm: 'af', afRate: Math.round(s.HR) })).CO / s.CO - 1) * 100; });
+  check('AF at the sinus rate lowers CO by 10–16%, most in grade I', d.every((x) => x <= -9.5 && x >= -16.49 && x >= d[1]), d.map((x) => x.toFixed(1)).join(' '));
+}
+// The 2025 sinus and atrial fibrillation rules, and AF values averaged over the beats
+{
+  const af = (g, afRate) => readout(solveCond(GRADES[g].params, { rhythm: 'af', afRate }));
+  const e = af(1, 110).echo;
+  q('AF: septal E/e′ is the averaged ratio', e.EepSept, e.E / (0.8 * e.ep), 1e-9);
+  const base = { E: 80, EepSept: 9, TRv: 2.0, PASP: 22, DT: 200, LARS: 30, SD: 1.2 };
+  check('AF rule: none or one primary finding is normal', lapAf2025(base).afLap === 'normal' && lapAf2025({ ...base, E: 110 }).afLap === 'normal');
+  check('AF rule: three primary findings are raised', lapAf2025({ ...base, E: 110, EepSept: 14, DT: 150 }).afLap === 'raised');
+  const two = { ...base, E: 110, EepSept: 14 };
+  check('AF rule: two primary findings go to strain and S/D', lapAf2025(two).afLap === 'normal' && lapAf2025({ ...two, LARS: 12 }).afLap === 'indeterminate' && lapAf2025({ ...two, LARS: 12, SD: 0.6 }).afLap === 'raised');
+  check('AF rule in the model: grade IV raised, normal ventricle normal', lapAf2025(af(4, 90).echo).afLap === 'raised' && lapAf2025(af(0, 90).echo).afLap === 'normal');
+}
 q('AF 130 CO, normal', T[0].af130CO, -3, 0.6); q('AF 130 LAP, normal', T[0].af130LAP, 3.84, 0.06);
 q('AF 130 CO, grade I', T[1].af130CO, -31, 0.6); q('AF 130 LAP, grade I', T[1].af130LAP, 8.67, 0.06);
 q('AF 130 CO, grade II', T[2].af130CO, -18, 0.6); q('AF 130 LAP, grade II', T[2].af130LAP, 7.37, 0.06);
