@@ -117,6 +117,44 @@ export function renderSpectrum(v, opts, noise = makeSpeckle(v.length, opts)) {
   return out;
 }
 
+// Keep the adjacent records for filling that straddles the first or last QRS.
+export function dopplerSweep({ r, beats: run }) {
+  const af = run.length > 1, beats = af ? run.slice(1, 6) : [r, r];
+  const T = beats.reduce((a, b) => a + b.T, 0);
+  return { beats, T, prev: af ? run[0] : r, next: af ? run[6] : r, target: af ? markerBeat(beats) : null };
+}
+
+// Mark one filling wave and the ejection it supplies, the same pair on all panels. In AF a short
+// cycle truncates filling and the next beat barely ejects, so favor a tall E wave and the forward
+// stroke volume of the beat after it.
+function markerBeat(beats) {
+  let best = null;
+  for (let j = 0; j < beats.length - 1; j++) {
+    const b = beats[j], { Qao, Qmv, t } = b.rec, avc = Qao.findLastIndex((q) => q > 0);
+    const mvo = Qmv.findIndex((q, i) => i > avc && t[i] > b.tEs && q > 0);
+    const score = mvo < 0 ? 0 : Math.max(...Qmv.slice(mvo)) * Math.max(0, beats[j + 1].lv.fwdSV);
+    if (score > (best?.score ?? 0)) best = { j, mvo, score };
+  }
+  return best;
+}
+
+// Restrict systolic peaks to ejection so neither an isovolumic deflection
+// nor the preceding D wave can win. Follow filling across a short RR to closure.
+export function afPeaks({ beats, target }, s, mode, e) {
+  let iS = -1, iD = -1;
+  if (!target) return { iS, iD };
+  const { j, mvo } = target, b = beats[j], next = beats[j + 1];
+  const mid = s.beatStarts[j + 1], end = s.beatStarts[j + 2] ?? s.v.length;
+  const lag = mode === 'tdi' ? fillingLag(e, b.dt) : 0, sign = mode === 'tdi' ? -1 : 1;
+  const tail = carryLength(next) + lag;
+  for (let x = s.beatStarts[j]; x < end; x++) {
+    const i = Math.floor(s.ph[x] / b.dt), late = x >= mid;
+    if (late && mode !== 'mv' && next.rec.Qao[i] > 0 && s.v[x] > (iS < 0 ? 0 : s.v[iS])) iS = x;
+    if ((late ? i < tail : i >= mvo + lag) && sign * s.v[x] > (iD < 0 ? 0 : sign * s.v[iD])) iD = x;
+  }
+  return { iS, iD };
+}
+
 // Sample the existing model records at the sweep times, without smoothing.
 export function sampleSweep(sw, n, fn) {
   // fn(beat, index) -> value; returns n samples over the sweep plus ECG phase info
@@ -172,27 +210,60 @@ export function mitralClicks({ beats, T }, n) {
 // deflection as the walls change shape at constant volume, which is why the recording crosses the baseline
 // twice between s′ and e′ rather than running flat.
 const TDI = { lagPerMs: 0.5, isoV: 3.2, isoDur: 0.055 };
-export function annulusTrace(b, e, normalSV) {
-  const { Qao, Qmv, aAct, t } = b.rec, n = t.length, dt = b.dt;
+function fillingLag(e, dt) {
+  return Math.round(Math.max(0, TDI.lagPerMs * (e.tauMs - 36)) / 1000 / dt);
+}
+function carryLength(b) {
+  let i = 0;
+  while (b.rec.Qmv[i] > 0) i++;
+  return i;
+}
+// Scale one filling period, from mitral closure to the next closure. In AF the
+// peak can fall past the QRS and should not set the scale of the following E wave.
+function fillingScale(b, next, e) {
+  let early = 1, late = 1;
+  const include = ({ Qmv, aAct }, from, to) => {
+    for (let i = from; i < to; i++) {
+      if (aAct[i] < 0.02) early = Math.max(early, Qmv[i]);
+      else late = Math.max(late, Qmv[i]);
+    }
+  };
+  include(b.rec, carryLength(b), b.rec.t.length);
+  include(next.rec, 0, carryLength(next));
+  return { early: e.ep / early, late: (e.ap || 0) / late };
+}
+export function annulusTrace(b, e, normalSV, prev = b, next = b) {
+  const { Qao, t } = b.rec, n = t.length, dt = b.dt;
   const qa = Math.max(1, ...Qao);
-  const eMax = Math.max(1, ...Qmv.map((q, i) => (aAct[i] < 0.02 ? q : 0)));
-  const aMax = Math.max(1, ...Qmv.map((q, i) => (aAct[i] >= 0.02 ? q : 0)));
+  const scale = fillingScale(b, next, e), carry = fillingScale(prev, b, e);
   const sp = 9 * Math.sqrt(b.lv.fwdSV / normalSV);     // s′ with the volume ejected
-  const lag = Math.round(Math.max(0, TDI.lagPerMs * (e.tauMs - 36)) / 1000 / dt);
+  const lag = fillingLag(e, dt), end = lag + carryLength(b);
   const v = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    const j = Math.max(0, i - lag);
-    v[i] = (Qao[i] > 0 ? sp * Qao[i] / qa : 0)
-      - (aAct[j] < 0.02 ? e.ep * Qmv[j] / eMax : (e.ap || 0) * Qmv[j] / aMax);
+    const src = i < lag ? prev.rec : b.rec, j = i - lag + (i < lag ? src.t.length : 0);
+    const k = i < end ? carry : scale;
+    v[i] = (Qao[i] > 0 ? sp * Qao[i] / qa : 0) - src.Qmv[j] * (src.aAct[j] < 0.02 ? k.early : k.late);
   }
-  // isovolumic deflections: one biphasic pair as the aortic valve opens and one as it closes
-  const biphasic = (i0, amp) => {
-    const m = Math.round(TDI.isoDur / dt);
-    for (let k = 0; k < m; k++) { const i = i0 + k; if (i >= 0 && i < n) v[i] += amp * Math.sin(2 * Math.PI * k / m); }
+  // Fit the biphasic pair between QRS and ejection. Fade the deflection as
+  // filling approaches its amplitude so the two velocities cannot stack.
+  const biphasic = (i0, m, amp) => {
+    for (let k = 0; k < m; k++) {
+      const i = i0 + k, weight = Math.max(0, 1 + Math.min(0, v[i]) / TDI.isoV);
+      v[i] += weight * amp * Math.sin(2 * Math.PI * k / m);
+    }
   };
+  const dur = Math.round(TDI.isoDur / dt);
   let iAVO = -1, iAVC = -1;
   for (let i = 0; i < n; i++) { if (iAVO < 0 && Qao[i] > 0) iAVO = i; if (Qao[i] > 0) iAVC = i; }
-  if (iAVO > 0) biphasic(iAVO - Math.round(TDI.isoDur / dt), TDI.isoV);
-  if (iAVC > 0) biphasic(iAVC, -TDI.isoV);
+  if (iAVO > 0) biphasic(Math.max(0, iAVO - dur), Math.min(iAVO, dur), TDI.isoV);
+  if (iAVC > 0) biphasic(iAVC, Math.min(n - iAVC, dur), -TDI.isoV);
   return v;
+}
+
+export function annulusTraces({ beats, prev, next }, e, normalSV) {
+  const traces = new Map();
+  beats.forEach((b, j) => {
+    if (!traces.has(b)) traces.set(b, annulusTrace(b, e, normalSV, beats[j - 1] ?? prev, beats[j + 1] ?? next));
+  });
+  return traces;
 }

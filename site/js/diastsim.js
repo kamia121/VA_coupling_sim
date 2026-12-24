@@ -10,7 +10,7 @@ import { GRADES, MV_AREA, CUT, CUT25, LAP_WET, SURGE, SBT, VENT, ISCHEMIA, VALSA
 import { QUESTIONS } from './diastquiz.js';
 import { COHORT } from './diastdata.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
-import { annulusTrace, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep } from './dopplerspec.js';
+import { afPeaks, annulusTraces, dopplerSweep, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep } from './dopplerspec.js';
 import { ecgWave } from './ecgwave.js';
 import { addExport, header, even } from './export.js';
 
@@ -103,12 +103,6 @@ function drawLoop() {
 }
 
 // ---------- echo screens ----------
-// A sweep of beats (two in sinus rhythm; the irregular run in AF), resampled to the screen width.
-function sweep() {
-  const beats = st.curSol.beats.length > 1 ? st.curSol.beats.slice(1, 6) : [st.curSol.r, st.curSol.r];
-  const T = beats.reduce((a, b) => a + b.T, 0);
-  return { beats, T };
-}
 let off = null;
 function screen(id, aspect = 0.4) {
   let c, w, dpr = 1;
@@ -187,13 +181,19 @@ function peakIdx(v, from, to, sign = 1) {
   for (let i = from; i < to; i++) if (sign * v[i] > m) { m = sign * v[i]; k = i; }
   return k;
 }
+function markAF(sw, s, mode, mark) {
+  const { iS, iD } = afPeaks(sw, s, mode, st.cur.echo);
+  if (iS >= 0) mark(iS, mode === 'tdi' ? 's′' : 'S');
+  if (iD >= 0) mark(iD, mode === 'tdi' ? 'e′' : mode === 'mv' ? 'E' : 'D', mode !== 'tdi');
+}
 
 function drawMitral() {
-  const plot = screen('scr-mv'), sw = sweep();
+  const plot = screen('scr-mv'), sw = dopplerSweep(st.curSol);
   const s = sampleSweep(sw, plot.n, (b, i) => b.rec.Qmv[i] / MV_AREA);
   const vmax = Math.max(140, 20 * Math.ceil(Math.max(...s.v) / 20));
   const mark = drawTrace(plot, sw, s, 0, vmax, 20, 'Mitral inflow, PW at the leaflet tips (cm/s)',
     { seed: 1453, clicks: mitralClicks(sw, plot.n) });
+  if (st.rhythm === 'af') return markAF(sw, s, 'mv', mark);
   // label E and A in the first beat: the first peak after a flow-free interval is E, and in sinus rhythm the last peak before the next QRS is A
   const b0 = sw.beats[0], n0 = s.beatStarts[1];
   const aOn = sampleSweep({ beats: [b0], T: b0.T }, n0, (b, i) => b.rec.aAct[i]).v;
@@ -201,36 +201,41 @@ function drawMitral() {
   // when E and A are merged into one wave, the single peak is labeled E+A
   const merged = st.cur?.echo?.merged;
   if (iE >= 0 && !merged) mark(iE, 'E');
-  if (st.rhythm !== 'af') { const iA = peakIdx(s.v.map((v, i) => (i < n0 && aOn[i] >= 0.02 ? v : 0)), 0, n0); if (iA >= 0 && s.v[iA] > 5) mark(iA, merged ? 'E+A' : 'A'); }
+  const iA = peakIdx(s.v.map((v, i) => (i < n0 && aOn[i] >= 0.02 ? v : 0)), 0, n0);
+  if (iA >= 0 && s.v[iA] > 5) mark(iA, merged ? 'E+A' : 'A');
 }
 function drawTDI() {
-  const plot = screen('scr-tdi'), sw = sweep(), cache = new Map();
-  const s = sampleSweep(sw, plot.n, (b, i) => {
-    if (!cache.has(b)) cache.set(b, annulusTrace(b, st.cur.echo, NORM.lv.fwdSV));
-    return cache.get(b)[i];
-  });
+  const plot = screen('scr-tdi'), sw = dopplerSweep(st.curSol);
+  const traces = annulusTraces(sw, st.cur.echo, NORM.lv.fwdSV);
+  const s = sampleSweep(sw, plot.n, (b, i) => traces.get(b)[i]);
   const vmax = Math.max(16, 8 * Math.ceil((Math.max(...s.v.map(Math.abs)) + 1.5) / 8));
   const mark = drawTrace(plot, sw, s, -vmax, vmax, 8, 'Lateral mitral annulus, tissue Doppler (cm/s)', { mode: 'tdi', seed: 2791 });
-  const n0 = s.beatStarts[1];
-  const iS = peakIdx(s.v, 0, n0, 1), iE = peakIdx(s.v, 0, Math.round(n0 * 0.8), -1);
+  if (st.rhythm === 'af') return markAF(sw, s, 'tdi', mark);
+  const n0 = s.beatStarts[1], b = sw.beats[0];
+  const iS = peakIdx(s.v.map((v, i) => i < n0 && b.rec.Qao[Math.floor(s.ph[i] / b.dt)] > 0 ? v : 0), 0, n0);
+  // The a′ tail carried across the QRS belongs to the preceding beat.
+  const iE = peakIdx(s.v, iS + 1, Math.round(n0 * 0.8), -1);
   if (iS >= 0) mark(iS, 's′');
   if (iE >= 0) mark(iE, 'e′', false);
-  if (st.rhythm !== 'af') { const iA = peakIdx(s.v, Math.round(n0 * 0.8), n0, -1); if (iA >= 0 && s.v[iA] < -1) mark(iA, 'a′', false); }
+  const iA = peakIdx(s.v, Math.round(n0 * 0.8), n0, -1);
+  if (iA >= 0 && s.v[iA] < -1) mark(iA, 'a′', false);
 }
 // Pulmonary venous flow into the LA: systolic (S) and diastolic (D) forward waves, atrial reversal (Ar).
 const PV_AREA = (() => { let m = 0; const r = NORM; for (let i = 0; i < r.rec.t.length; i++) m = Math.max(m, r.rec.Qla[i]); return m / 55; })();
 function drawPV() {
-  const plot = screen('scr-pv'), sw = sweep(), s = sampleSweep(sw, plot.n, (b, i) => b.rec.Qla[i] / PV_AREA);
+  const plot = screen('scr-pv'), sw = dopplerSweep(st.curSol), s = sampleSweep(sw, plot.n, (b, i) => b.rec.Qla[i] / PV_AREA);
   const vmax = Math.max(80, 20 * Math.ceil(Math.max(...s.v) / 20));
   // Keep the usual 72% baseline unless the full reversal needs more room above the ECG.
   const min = Math.min(...s.v), usual = vmax - vmax / 0.72;
   const lo = min < usual ? 20 * Math.floor(min / 20) : usual;
   const mark = drawTrace(plot, sw, s, lo, vmax, 20, 'Pulmonary vein, PW (cm/s)', { pulmonary: true, seed: 3733 });
+  if (st.rhythm === 'af') return markAF(sw, s, 'pv', mark);
   const b0 = sw.beats[0], n0 = s.beatStarts[1], nS = Math.round((b0.tEs + 0.12) / sw.T * plot.n);
   const iS = peakIdx(s.v, 0, nS), iD = peakIdx(s.v, nS, n0);
   if (iS >= 0) mark(iS, 'S');
   if (iD >= 0) mark(iD, 'D');
-  if (st.rhythm !== 'af') { const iR = peakIdx(s.v, Math.round(n0 * 0.75), n0, -1); if (iR >= 0 && s.v[iR] < -3) mark(iR, 'Ar', false); }
+  const iR = peakIdx(s.v, Math.round(n0 * 0.75), n0, -1);
+  if (iR >= 0 && s.v[iR] < -3) mark(iR, 'Ar', false);
 }
 
 function echoTable() {

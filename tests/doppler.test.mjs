@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { simulate } from '../site/js/engine.js';
 import { GRADES, MV_AREA, echo, readout, solveCond } from '../site/js/diastcore.js';
-import { annulusTrace, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep } from '../site/js/dopplerspec.js';
+import { afPeaks, annulusTrace, annulusTraces, dopplerSweep, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep } from '../site/js/dopplerspec.js';
 
 const norm = simulate({ mvArea: MV_AREA });
 const pvArea = Math.max(...norm.rec.Qla) / 55;   // the screen's existing velocity calibration
@@ -26,9 +26,8 @@ const reverse = (v, from, to) => -Math.min(...v.slice(from, to));
 let worstPW = 0, worstTDI = 0;
 function checkSweep(grade, af = false) {
   const sol = solveCond(grade.params, af ? { rhythm: 'af', afRate: 110 } : {});
-  const beats = af ? sol.beats.slice(1, 6) : [sol.r, sol.r], e = readout(sol).echo;
-  const sw = { beats, T: beats.reduce((t, b) => t + b.T, 0) };
-  const tissue = new Map(beats.map((b) => [b, annulusTrace(b, e, norm.lv.fwdSV)]));
+  const sw = dopplerSweep(sol), { beats } = sw, e = readout(sol).echo;
+  const tissue = annulusTraces(sw, e, norm.lv.fwdSV);
   // Phone, live high-density canvas, and slide export, excluding the margins.
   for (const [w, h, dpr] of [[250, 116, 1], [635, 204, 2], [1050, 370, 1]]) {
     const n = w * dpr, height = h * dpr;
@@ -81,6 +80,56 @@ function checkSweep(grade, af = false) {
 for (const grade of GRADES) checkSweep(grade);
 checkSweep(GRADES[2], true);
 console.log(`Maximum peak errors in cm/s, PW ${worstPW.toFixed(2)}, TDI ${worstTDI.toFixed(2)}`);
+
+// Check native samples before rasterization. A change of normalization can move
+// the step from the QRS to the instant the delayed trace changes source records.
+function checkBoundaries(grade, rate) {
+  const base = solveCond(grade.params, {}), { state, slow } = base.r;
+  const sol = rate ? solveCond(grade.params, { rhythm: 'af', afRate: rate }, { state, slow }) : base;
+  const sw = dopplerSweep(sol), { beats } = sw, e = readout(sol).echo;
+  const tissue = annulusTraces(sw, e, norm.lv.fwdSV);
+  const label = `${grade.short} ${rate ? 'AF ' + rate : 'sinus'}`;
+  const prev = rate ? sol.beats[0] : sol.r;
+  assert.ok(sw.prev === prev && beats[0] === (rate ? sol.beats[1] : sol.r));
+  let before = annulusTrace(prev, e, norm.lv.fwdSV, prev, beats[0]);
+  for (const [j, b] of beats.entries()) {
+    const v = tissue.get(b), lag = Math.round(Math.max(0, e.tauMs - 36) * 0.0005 / b.dt);
+    const steepest = (a) => Math.max(...a.map((x, i) => i && i !== lag ? Math.abs(x - a[i - 1]) : 0));
+    const limit = Math.max(steepest(before), steepest(v));
+    assert.ok(Math.abs(v[0] - before.at(-1)) <= limit, `${label} beat ${j + 1} QRS seam`);
+    if (lag) assert.ok(Math.abs(v[lag] - v[lag - 1]) <= limit, `${label} beat ${j + 1} delayed seam`);
+    assert.ok(-Math.min(...v) <= Math.max(e.ep, e.ap || 0, 3.2) + 1e-9, `${label} beat ${j + 1} filling plus isovolumic dip`);
+    before = v;
+  }
+  if (!rate) return;
+
+  // The marked E wave is among the tall ones of the sweep, and the ejection is that of the next beat.
+  const { j, mvo } = sw.target, b = beats[j], next = beats[j + 1];
+  const tall = Math.max(...beats.flatMap((x) => [...x.rec.Qmv]));
+  assert.ok(Math.max(...b.rec.Qmv.slice(mvo)) > 0.8 * tall, `${label} marked filling is not truncated`);
+  assert.ok(next.lv.fwdSV > 0.8 * Math.max(...beats.map((x) => x.lv.fwdSV)), `${label} marked beat ejects`);
+  for (const n of [250, 635, 1270, 1050]) {
+    const td = sampleSweep(sw, n, (beat, i) => tissue.get(beat)[i]);
+    const mv = sampleSweep(sw, n, (beat, i) => beat.rec.Qmv[i] / MV_AREA);
+    const pv = sampleSweep(sw, n, (beat, i) => beat.rec.Qla[i] / pvArea);
+    const { iS: sp, iD: ep } = afPeaks(sw, td, 'tdi', e);
+    const { iS: S, iD: D } = afPeaks(sw, pv, 'pv', e);
+    const { iD: E } = afPeaks(sw, mv, 'mv', e);
+    const start = td.beatStarts[j], mid = td.beatStarts[j + 1], end = td.beatStarts[j + 2] ?? n;
+    const ejecting = (x) => x >= mid && x < end && next.rec.Qao[Math.floor(td.ph[x] / b.dt)] > 0;
+    assert.ok(ejecting(sp) && ejecting(S), `${label} s′ and S during the same ejection at ${n} columns`);
+    assert.equal(td.v[sp], Math.max(...td.v.filter((_, x) => ejecting(x))), `${label} s′ peak`);
+    assert.ok(Math.abs(-td.v[ep] - e.ep) <= 0.5, `${label} marked e′ matches the readout at ${n} columns`);
+    // In short cycles filling can continue past the next QRS, but not into the next ejection.
+    const avo = next.rec.Qao.findIndex((q) => q > 0);
+    assert.ok(pv.v[D] > 10, `${label} D sits on a visible wave`);
+    for (const x of [E, ep, D]) {
+      assert.ok(x >= start && (x < mid ? td.ph[x] >= b.rec.t[mvo] : td.ph[x] < next.rec.t[avo]), `${label} same filling wave`);
+    }
+  }
+}
+for (const grade of GRADES) for (const rate of [0, 110, 130]) checkBoundaries(grade, rate);
+console.log('TDI continuity, filling bounds, and AF marker checks passed');
 
 const opts = { height: 128, baseline: 80, pxPerCm: 1, seed: 123, beatStarts: [0, 96] };
 for (const mode of ['pw', 'tdi']) {
