@@ -1,7 +1,4 @@
 // Spectral Doppler. Geometry is in device pixels, one signed velocity (cm/s) per column.
-// Work in log power: a product of signal power and speckle becomes a sum on the 46 dB display.
-const LOG = 255 * 10 / (46 * Math.LN10);
-
 function random(seed) {
   let s = (seed | 0) || 1;
   return () => {
@@ -10,105 +7,150 @@ function random(seed) {
   };
 }
 
-// Interpolate the two Gaussian components of the echo, then square and add. Normalizing
-// the interpolation weights keeps mean power constant between knots. Power is exponential
-// even there. The spacing of the knots sets the grain in CSS pixels at every screen density.
+// Interpolate bounded brightness to avoid the dark seams left by cancellation
+// of coherent amplitudes. Mix short and long vertical grains in CSS pixels.
 export function makeSpeckle(width, { height, dpr = 1, pulmonary = false, seed = 1 }) {
-  const dx = (pulmonary ? 1.4 : 1.8) * dpr, dy = 1.08 * dpr, rand = random(seed);
-  const n = Math.ceil(width / dx) + 2, out = new Float32Array(width * height);
-  const p = new Float32Array(2 * n);
-  let a = new Float32Array(2 * n), b = new Float32Array(2 * n), c = new Float32Array(2 * n);
-  function row(r) {
-    for (let i = 0; i < r.length; i += 2) {
-      let u, v, s;
-      do { u = 2 * rand() - 1; v = 2 * rand() - 1; s = u * u + v * v; } while (s >= 1 || !s);
-      const k = Math.sqrt(-Math.log(s) / s);     // variance 1/2 per component
-      r[i] = u * k; r[i + 1] = v * k;
-    }
-  }
-  // Quadratic B-splines avoid straight seams through the speckle.
-  function weights(t) {
-    const l = 0.5 * (1 - t) ** 2, r = 0.5 * t * t, m = 1 - l - r;
-    const k = 1 / Math.sqrt(l * l + m * m + r * r);
-    return [l * k, m * k, r * k];
-  }
-  const wx = Array.from({ length: width }, (_, x) => weights(x / dx % 1));
-  row(b); row(c);
-  let last = -1;
-  for (let y = 0; y < height; y++) {
-    const j = Math.floor(y / dy), [l, m, r] = weights(y / dy - j);
-    while (last < j) { const tmp = a; a = b; b = c; c = tmp; row(c); last++; }
-    for (let k = 0; k < p.length; k++) p[k] = a[k] * l + b[k] * m + c[k] * r;
+  const out = new Float32Array(width * height);
+  // A 2x canvas may need one extra row of knots. Keep the second layer's
+  // seed independent of how many samples the first one consumes.
+  function layer(dx, dy, weight, rand) {
+    dx *= dpr; dy *= dpr;
+    const n = Math.ceil(width / dx) + 1, row = new Float32Array(n);
+    let a = new Float32Array(n), b = new Float32Array(n);
+    const fill = (r) => { for (let i = 0; i < n; i++) r[i] = (2 * rand() - 1) * weight; };
+    fill(a); fill(b);
+    const col = new Int32Array(width), mix = new Float32Array(width);
     for (let x = 0; x < width; x++) {
-      const i = 2 * Math.floor(x / dx), w = wx[x];
-      const u = p[i] * w[0] + p[i + 2] * w[1] + p[i + 4] * w[2];
-      const v = p[i + 1] * w[0] + p[i + 3] * w[1] + p[i + 5] * w[2];
-      out[y * width + x] = LOG * Math.log(u * u + v * v + 1e-9);
+      col[x] = Math.floor(x / dx);
+      const t = x / dx - col[x];
+      mix[x] = t * t * (3 - 2 * t);
+    }
+    for (let y = 0, j = 0; y < height; y++) {
+      while (y / dy >= j + 1) { const tmp = a; a = b; b = tmp; fill(b); j++; }
+      const t = y / dy - j, f = t * t * (3 - 2 * t);
+      for (let k = 0; k < n; k++) row[k] = a[k] + f * (b[k] - a[k]);
+      for (let x = 0, i = y * width; x < width; x++) {
+        const k = col[x];
+        out[i + x] += row[k] + mix[x] * (row[k + 1] - row[k]);
+      }
     }
   }
+  layer(pulmonary ? 1.5 : 1.8, 6.1, 0.72, random(seed));
+  layer(0.85, 2.1, 0.48, random(seed ^ 0x85ebca6b));
   return out;
 }
 
-// Return black-to-white intensities in row order. Only the power distribution changes
-// across beats. Neither speckle nor spectral broadening moves the input velocities.
-export function renderSpectrum(v, opts, noise = makeSpeckle(v.length, opts)) {
-  const { height, baseline, pxPerCm, dpr = 1, mode = 'pw', pulmonary = false, seed = 1, beatStarts = [], clicks = [] } = opts;
-  const width = v.length, tdi = mode === 'tdi', rand = random(seed ^ 0x9e3779b9);
-  const out = new Uint8ClampedArray(width * height), floor = pulmonary ? -5 : -11;
-  for (let i = 0; i < out.length; i++) out[i] = floor + noise[i];
+// Separate the stationary receiver noise and scan-line gain from moving signals.
+const fields = new WeakMap();
+function field(noise, width, { height, dpr = 1, baseline, pulmonary = false, seed = 1 }) {
+  const old = fields.get(noise);
+  if (old && old.baseline === baseline && old.seed === seed && old.pulmonary === pulmonary && old.dpr === dpr && old.line.length === width) return old;
+  const bg = new Uint8ClampedArray(noise.length), line = new Float32Array(width), patch = new Float32Array(width);
+  const rand = random(seed ^ 0x9e3779b9);
+  let l = 0, p = 0;
+  for (let x = 0; x < width; x++) {
+    if (Math.floor(x / dpr) !== Math.floor((x - 1) / dpr)) {
+      l = 2 * rand() - 1;
+      p = 0.86 * p + 0.35 * (2 * rand() - 1);
+    }
+    line[x] = l; patch[x] = Math.max(-1, Math.min(1, p));
+  }
+  for (let y = 0; y < height; y++) {
+    const floor = (pulmonary ? 0.40 : 0.52) - 0.24 / (1 + 20 * Math.abs(y - baseline) / height);
+    for (let i = y * width; i < (y + 1) * width; i++) bg[i] = (noise[i] - floor) * 64;
+  }
+  const f = { bg, line, patch, baseline, seed, pulmonary, dpr };
+  fields.set(noise, f);
+  return f;
+}
 
-  const flash = new Float32Array(width);
+// Intensities in row order. The live screens supply their own reusable buffers.
+export function renderSpectrum(v, opts, noise = makeSpeckle(v.length, opts), out = new Uint8ClampedArray(noise.length)) {
+  const { height, baseline, pxPerCm: px, dpr = 1, mode = 'pw', pulmonary = false, clicks = [] } = opts;
+  const width = v.length, tdi = mode === 'tdi', { bg, line, patch } = field(noise, width, opts);
+  const flash = new Float32Array(width), step = Math.max(1, Math.round(dpr));
+  out.set(bg);
   for (const c of clicks) {
     for (let x = Math.max(0, Math.floor(c - 2 * dpr)); x < Math.min(width, c + 2 * dpr); x++) {
-      flash[x] = Math.max(0, 76 - 36 * ((x - c) / dpr) ** 2);
+      flash[x] = Math.max(flash[x], 76 - 36 * ((x - c) / dpr) ** 2);
     }
   }
-  let peak = 0, beat = 0, gain = 0, flutter = 0;
+
+  let peak = 0;
   for (let x = 0; x < width; x++) {
-    if (!x || beatStarts[beat] === x) {
-      gain = 20 * (rand() - 0.5);
-      if (beatStarts[beat] === x) beat++;
-    }
-    if (Math.floor(x / dpr) !== Math.floor((x - 1) / dpr)) flutter += (2 * rand() - 1 - flutter) * 0.26;
-    const speed = Math.abs(v[x]), len = speed * pxPerCm, center = baseline - v[x] * pxPerCm;
+    const speed = Math.abs(v[x]), sign = v[x] < 0 ? -1 : 1, len = speed * px;
+    const l = line[x], p = patch[x];
+    const span = Math.max(Math.abs(v[x] - (v[x - step] ?? v[x])), Math.abs(v[x] - (v[x + step] ?? v[x])));
     if (tdi) {
-      // A fast isovolumic deflection can cross several bins in one pixel on a phone.
-      // Widen both shoulders equally there, keeping the center at the sampled velocity.
-      const span = Math.max(Math.abs(v[x] - (v[x - 1] ?? v[x])), Math.abs(v[x] - (v[x + 1] ?? v[x])));
-      const sigma = Math.hypot(0.26 + 0.012 * speed, 0.14 * Math.min(4, span)) * pxPerCm * (1 + 0.5 * flutter);
-      const power = 98 + 132 * Math.min(1, speed / 1.8) + gain + 30 * flutter;
-      const end = Math.min(height, Math.ceil(center + 7 * sigma));
-      for (let y = Math.max(0, Math.floor(center - 7 * sigma)); y < end; y++) {
-        const i = y * width + x, z = Math.abs(y + 0.5 - center) / sigma;
-        out[i] = Math.max(floor, power - 12 * z * z / (1 + 0.14 * z)) + noise[i];
+      // Slow tissue motion dwells in the same bins for longer. Keep the bright
+      // core symmetric and let only the faint skirt trail toward the baseline.
+      const center = baseline - v[x] * px;
+      const slow = 1 / (1 + span * width / (220 * step)), moving = Math.min(1, speed / 2);
+      const sigma = Math.max(0.75, px * (0.56 + 0.34 * slow * moving) * (1 + 0.24 * l + 0.27 * p), 0.41 * span * px);
+      const power = 75 + moving * (84 + 68 * slow) + 24 * l + 41 * p;
+      const minimum = 48 + 77 * Math.min(1, speed);
+      const end = Math.min(height, Math.ceil(center + 5 * sigma));
+      for (let y = Math.max(0, Math.floor(center - 5 * sigma)); y < end; y++) {
+        const i = y * width + x, z = (y + 0.5 - center) / sigma, u = z * z;
+        const core = Math.max(minimum, power + 99 * noise[i]) / (1 + u * (0.56 + 0.1 * u));
+        const skirt = z * sign > 0 ? moving * (34 + 44 * noise[i] + 20 * l) * (1 - u / 25) : 0;
+        out[i] = Math.max(bg[i], core, skirt);
       }
       continue;
     }
 
-    // The modal velocity is just inside the measured edge. The low-velocity tail
-    // widens as flow decelerates, leaving a darker window on the accelerating limb.
     if (!x || speed > Math.abs(v[x - 1]) || v[x] * v[x - 1] <= 0) peak = speed;
-    if (!speed && !flash[x]) continue;
     const decay = peak ? 1 - speed / peak : 0;
-    const spread = (pulmonary ? 0.16 + 0.18 * decay : 0.05 + 0.04 * decay) * len + pxPerCm;
-    const tail = spread * (1 + 0.45 * flutter);
-    const modal = 1.2 * dpr + 0.8 * pxPerCm + 0.045 * len;
-    const power = (pulmonary ? 182 : 216) + gain + 32 * flutter;
-    const extent = Math.max(len + modal, flash[x] ? 55 * pxPerCm : 0);
-    const sign = v[x] < 0 ? -1 : 1;
-    const start = Math.max(0, Math.floor(sign > 0 ? baseline - extent : baseline));
-    const end = Math.min(height, Math.ceil(sign > 0 ? baseline : baseline + extent));
+    if (!pulmonary) {
+      // Low-velocity wall motion on both sides of zero and brief valve clicks.
+      // Neither should reach the PW edge threshold, even with the valve shut.
+      const activity = Math.min(1, speed / 48) * (1 - decay * 0.7);
+      const wall = (0.19 + activity) * (56 + 40 * l + 32 * p);
+      const range = (flash[x] ? 32 : 12) * px;
+      for (let y = Math.max(0, Math.floor(baseline - range)); y < Math.min(height, baseline + range); y++) {
+        const i = y * width + x, d = Math.abs(y + 0.5 - baseline) / px;
+        const clutter = (wall + 45 * noise[i]) * Math.max(0, 1 - d / 12);
+        const click = flash[x] * (1 - d / 32) * (0.75 + noise[i]);
+        out[i] = Math.min(78, Math.max(bg[i], clutter, click));
+      }
+    }
+    if (!speed) continue;
+
+    // Vary the edge by scan line. Half a pixel centers the last visible bin
+    // on the input velocity. The outer shoulder falls below 90 at this edge.
+    const edge = len + 0.5 + 1.45 * l * px;
+    const fade = (pulmonary ? 4.5 : 4) * px * (1 + 0.36 * l + 0.45 * p);
+    const modal = (1.6 + (pulmonary ? 0.14 : 0.05) * speed) * px;
+    // A single phone pixel may span much of a rapid upstroke. Broaden
+    // inward there so there are no holes between adjacent spectral lines.
+    const tail = (pulmonary ? 0.33 : 0.082 + 0.25 * decay) * speed;
+    const spread = (2.3 + tail + Math.min(12, 0.65 * span)) * px * (1 + 0.18 * l + 0.27 * p);
+    const power = (pulmonary ? 108 + 39 * Math.min(1, speed / 23) : 201) + 30 * l + 44 * p;
+    const start = Math.max(0, Math.floor(sign > 0 ? baseline - edge - fade : baseline));
+    const end = Math.min(height, Math.ceil(sign > 0 ? baseline : baseline + edge + fade));
     for (let y = start; y < end; y++) {
-      const i = y * width + x, dist = sign * (baseline - y - 0.5), d = len - dist - modal;
-      // The steep outer shoulder crosses mid-gray at exactly the model envelope.
-      const band = d < 0 ? power - (power - 115) * (d / modal) ** 2 : power - 2 * LOG * Math.log1p((d / tail) ** 2);
-      const click = flash[x] ? Math.min(78, flash[x] - 1.5 * dist / pxPerCm + noise[i]) : 0;
-      out[i] = Math.max(click, Math.max(floor, speed ? band : floor) + noise[i]);
+      const i = y * width + x, dist = sign * (baseline - y - 0.5), d = edge - dist;
+      // Compress the low end of the rim brightness so that a dim line
+      // still has a measurable edge, even on a one-column AF peak.
+      const grain = noise[i], level = power + (pulmonary ? 96 : 90) * grain;
+      const hot = level >= 138 ? level : 98 + 40 / (1 + (138 - level) / 40);
+      let band;
+      if (d < 0) {
+        const t = Math.max(0, 1 + d / fade);
+        band = 90 * t * t * (1 + 1.5 * (1 - t) * grain);
+      } else if (d < modal) {
+        const t = 1 - d / modal;
+        band = 90 + (hot - 90) * (1 - t * t);
+      } else {
+        const z = (d - modal) / spread;
+        band = hot / (1 + z * z) + (pulmonary ? 20 : 32) * grain * Math.min(1, z);
+        if (pulmonary) band *= Math.min(1, 0.55 + dist / (18 * px));
+      }
+      out[i] = Math.max(out[i], band);
     }
   }
-  // The PW wall filter attenuates both signal and background on either side of zero.
   if (!tdi) {
-    const gap = Math.max(dpr, 1.3 * pxPerCm);
+    const gap = Math.max(dpr, 1.2 * px);
     for (let y = Math.max(0, Math.floor(baseline - 2 * gap)); y < Math.min(height, baseline + 2 * gap); y++) {
       const f = Math.min(1, Math.max(0, Math.abs(y + 0.5 - baseline) / gap - 1));
       for (let i = y * width; i < (y + 1) * width; i++) out[i] *= f;
