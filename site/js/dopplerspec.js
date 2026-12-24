@@ -10,6 +10,10 @@ function random(seed) {
 // Interpolate bounded brightness to avoid the dark seams left by cancellation
 // of coherent amplitudes. Mix short and long vertical grains in CSS pixels.
 export function makeSpeckle(width, { height, dpr = 1, pulmonary = false, seed = 1 }) {
+  return grainField(width, height, dpr, seed, [[pulmonary ? 1.5 : 1.8, 6.1, 0.72], [0.85, 2.1, 0.48]]);
+}
+
+export function grainField(width, height, dpr, seed, layers) {
   const out = new Float32Array(width * height);
   // A 2x canvas may need one extra row of knots. Keep the second layer's
   // seed independent of how many samples the first one consumes.
@@ -35,8 +39,7 @@ export function makeSpeckle(width, { height, dpr = 1, pulmonary = false, seed = 
       }
     }
   }
-  layer(pulmonary ? 1.5 : 1.8, 6.1, 0.72, random(seed));
-  layer(0.85, 2.1, 0.48, random(seed ^ 0x85ebca6b));
+  layers.forEach(([dx, dy, weight], i) => layer(dx, dy, weight, random(seed ^ (i * 0x85ebca6b))));
   return out;
 }
 
@@ -333,4 +336,72 @@ export function annulusTraces({ beats, prev, next }, e, normalSV) {
     if (!traces.has(b)) traces.set(b, annulusTrace(b, e, normalSV, beats[j - 1] ?? prev, beats[j + 1] ?? next));
   });
   return traces;
+}
+
+// Echo lab outflow and regurgitation. Positive speeds in m/s run down from zero.
+// Keep the receiver noise, scan lines and wall echoes fixed when changing gain.
+export function renderFlow(v, opts, noise, out) {
+  const { baseline, height, dpr, px, cw, weak, clicks } = opts;
+  const width = v.length, { bg, line, patch } = field(noise, width, opts);
+  const step = Math.max(1, Math.round(dpr));
+  out.set(bg);
+  for (let x = 0; x < width; x++) {
+    const l = line[x], p = patch[x], speed = v[x], len = speed * px;
+    let flash = 0;
+    for (const c of clicks) {
+      const t = (x + 0.5 - c.at) / dpr;
+      flash = Math.max(flash, c.power / (1 + 0.85 * t * t));
+    }
+    // The wall filter leaves a narrow notch at zero. Valve clicks are
+    // bilateral and fainter than the envelope, even at aortic closure.
+    const wall = (cw ? 57 : 25) + 18 * p + 24 * l;
+    const range = (cw ? 14 : 10) * dpr, reach = flash > 4 ? 0.23 * (height - baseline) : range;
+    for (let y = Math.max(0, Math.floor(baseline - reach)); y < Math.min(height, baseline + reach); y++) {
+      const i = y * width + x, r = Math.abs(y + 0.5 - baseline), grain = noise[i];
+      const clutter = (wall + 50 * grain) * Math.max(0, 1 - r / range);
+      const click = flash * (1 - r / reach) * (1.5 + grain);
+      out[i] = Math.min(82, Math.max(bg[i], clutter, click));
+    }
+    if (!speed) continue;
+    const span = Math.max(Math.abs(speed - (v[x - step] ?? speed)), Math.abs(speed - (v[x + step] ?? speed)));
+    const edge = len + 0.5 + (cw ? 0.025 : 0.012) * l * px;
+    const fade = Math.max(1, 2.4 * dpr * (1 + 0.4 * l + 0.32 * p), Math.min(0.15, span) * px);
+    const modal = Math.min(len * 0.28, (cw ? 0.08 : 0.012 + 0.022 * speed) * px);
+    const spread = (0.016 + 0.047 * speed + 0.78 * span) * px * (1 + 0.19 * l + 0.25 * p);
+    const power = (cw ? 155 : 214) + 32 * l + 42 * p;
+    const gain = weak ? Math.max(0.05, 0.48 + 0.64 * p + 0.13 * l) : 1;
+    // Soften the sides where the modeled jet starts or stops abruptly.
+    const side = cw && (v[x - step] === 0 || v[x + step] === 0) ? 0.56 : 1;
+    const end = Math.min(height, Math.ceil(baseline + edge + fade));
+    for (let y = Math.floor(baseline); y < end; y++) {
+      const i = y * width + x, r = y + 0.5 - baseline, d = edge - r, grain = noise[i];
+      const hot = Math.max(115, power + 103 * grain);
+      let band;
+      // Place the visible shoulder at the model velocity. Feather outward
+      // into noise, and broaden inward during rapid acceleration.
+      if (d < 0) {
+        const t = Math.max(0, 1 + d / fade);
+        band = 90 * t * t * (1 + 1.4 * (1 - t) * grain);
+      } else if (d < modal) {
+        const t = 1 - d / modal;
+        band = hot - (hot - 90) * t * t;
+      } else if (cw) {
+        const u = (d - modal) / (0.14 * len);
+        band = Math.max(29, power - 61 + 99 * grain + 62 / (1 + u * u) + 20 * d / len);
+      } else {
+        const u = (d - modal) / spread;
+        band = hot / (1 + u * u) + 29 * grain * Math.min(1, u);
+      }
+      if (weak) {
+        // Intermittent dropout is worst at high velocity. Leave only wisps
+        // of the true edge, without drawing a second, lower contour.
+        band *= gain * (0.06 + 0.76 * Math.min(1, Math.max(0, (d / len - 0.12) * 3.8)));
+      }
+      out[i] = Math.max(out[i], side * band);
+    }
+  }
+  for (let y = Math.floor(baseline - 2 * dpr); y < baseline + 2 * dpr; y++) {
+    const f = Math.max(0, Math.min(1, Math.abs(y + 0.5 - baseline) / dpr - 1));
+    for (let i = y * width; i < (y + 1) * width; i++) out[i] *= f;
+  }
 }
