@@ -67,6 +67,13 @@ export const NORMAL = Object.freeze({
   // AV-plane descent and leaflet bulging, as changes in effective atrial volume
   baseAlpha: 0.4,     // mL of atrial capacity gained per mL of ventricular emptying (scaled by activation)
   baseExp: 0.4,       // activation is raised to this power, so the AV plane returns more slowly than the ventricle relaxes
+  // baseTrack: the AV plane follows ventricular volume alone (0 = off, the gain is scaled by activation as above).
+  // With the gain scaled by activation, the plane returns during isovolumic relaxation, while ventricular volume
+  // is constant; the atrial capacity it withdraws raises atrial pressure above pulmonary venous pressure and
+  // reverses venous inflow between the systolic and diastolic waves. With baseTrack the plane stays down until the
+  // ventricle fills and returns with early filling, when e′ is recorded, so venous inflow falls to a minimum at
+  // mitral valve opening without reversing (Appleton 1997).
+  baseTrack: 0,
   cBulge: 6,          // mL of leaflet displacement into the atrium while the valve is closed
   cP: 1,              // mmHg gradient that half-saturates the bulge
   cFade: 30,          // mL ejected over which the bulge gives way to the AV-plane descent
@@ -262,10 +269,11 @@ function pressures(s, e, ea, p, ctx) {
   if (p.baseDescent) {
     // descent of the AV plane enlarges the atrium as the ventricle empties;
     // the closed leaflets bulge back into the atrium while ventricular pressure exceeds atrial
-    // (the gain follows ventricular activation, so the AV plane returns as the ventricle relaxes).
+    // (the gain follows ventricular activation, so the AV plane returns as the ventricle relaxes; with
+    // baseTrack it follows ventricular volume alone and returns as the ventricle fills).
     // The descent (and the fade of the bulge below) is measured from the ventricular volume at the QRS;
     // the tail share w of e keeps the previous beat's volume, so neither restarts at the QRS.
-    const eB = Math.pow(e, p.baseExp);
+    const eB = p.baseTrack ? 1 : Math.pow(e, p.baseExp);
     const refR = ctx.vR0 + w * (ctx.vR0p - ctx.vR0), refL = ctx.vL0 + w * (ctx.vL0p - ctx.vL0);
     VraE -= p.baseAlpha * eB * (refR - s[3]);
     VlaE -= p.baseAlpha * eB * (refL - s[0]);

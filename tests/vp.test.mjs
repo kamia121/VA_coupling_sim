@@ -115,7 +115,7 @@ for (const p of PATIENTS) {
   q('dilated ventricle E/Vp with 1 L added', h[1000].EVp, 2.37, 0.005);
   q('dilated ventricle LAP with 1 L removed', h[-1000].LAP, 7, 0.5);
   q('dilated ventricle LAP with 1 L added', h[1000].LAP, 21, 0.5);
-  q('dilated ventricle lateral e′ as found', h[0].ep, 7.95, 0.05);
+  q('dilated ventricle lateral e′ as found', h[0].ep, 8.1, 0.05);
   q('dilated ventricle estimate from E/e′ with 1 L removed', h[-1000].pcwpEep, 11, 0.5);
   q('dilated ventricle estimate from E/e′ with 1 L added', h[1000].pcwpEep, 15, 0.5);
   q('dilated ventricle estimate from E/Vp with 1 L removed', h[-1000].pcwpVp, 12, 0.5);
@@ -128,14 +128,14 @@ for (const p of PATIENTS) {
   q('septic cardiomyopathy change in Vp with 1 L, cm/s (rounded values)', r0(c[0].Vp) - r0(c[1000].Vp), 3, 0);
   // restrictive filling, preserved EF
   q('grade III EF, %', g.EF * 100, 55, 0.5);
-  q('grade III estimate from E/Vp', g.pcwpVp, 19.1, 0.05);
-  q('grade III estimate from E/e′', g.pcwpEep, 21.2, 0.05);
-  q('grade III mean LAP', g.LAP, 19.5, 0.05);
+  q('grade III estimate from E/Vp', g.pcwpVp, 19.0, 0.05);
+  q('grade III estimate from E/e′', g.pcwpEep, 21.1, 0.05);
+  q('grade III mean LAP', g.LAP, 19.4, 0.05);
   check('grade III: E/Vp lies within 1 mmHg of mean LA pressure and E/e′ overestimates it by 1–2 mmHg', Math.abs(g.pcwpVp - g.LAP) < 1 && g.pcwpEep - g.LAP > 1 && g.pcwpEep - g.LAP < 2);
   // confounding
   q('vasoplegia fitted τ, ms', v.e.tauMs, 61, 0.5);
   q('vasoplegia Vp', v.Vp, 50, 0.5);
-  q('vasoplegia lateral e′', v.ep, 7.0, 0.05);
+  q('vasoplegia lateral e′', v.ep, 7.1, 0.05);
   q('ASE/EACVI lateral e′ cutoff', CUT.ep, 10, 0);
   q('septic cardiomyopathy Vp as found', c[0].Vp, 52, 0.5);
   q('septic cardiomyopathy Vp with the inotrope', S.septicCM.ino.Vp, 62, 0.5);

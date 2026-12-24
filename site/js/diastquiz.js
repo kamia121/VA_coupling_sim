@@ -18,7 +18,7 @@ const lungs = (o) => consequences(o).items[0].text;
 export const QUESTIONS = [
   {
     id: 'pseudo', topic: 'Echo', setup: { g: 2 },
-    prompt: 'The mitral inflow shows E/A 1.6 with a deceleration time of 168 ms, which looks normal. Which finding shows that the LA pressure is raised?',
+    prompt: 'The mitral inflow shows E/A 1.5 with a deceleration time of 166 ms, which looks normal. Which finding shows that the LA pressure is raised?',
     choices: [['ea', 'The E/A ratio itself'], ['dt', 'The deceleration time'], ['sup', 'A low e′ with a high lateral E/e′ and an enlarged LA']],
     run() {
       const o = state(2), e = o.echo;
@@ -91,7 +91,7 @@ export const QUESTIONS = [
   },
   {
     id: 'sbt', topic: 'Extubation', setup: { g: 1, breath: 'sbt' },
-    prompt: 'During positive-pressure ventilation, a patient has a mitral E/A of 0.59, a lateral E/e′ of 10.0 and a transmural LA pressure of 5 mmHg, a grade I pattern. What happens during a spontaneous breathing trial?',
+    prompt: 'During positive-pressure ventilation, a patient has a mitral E/A of 0.56, a lateral E/e′ of 9.7 and a transmural LA pressure of 5 mmHg, a grade I pattern. What happens during a spontaneous breathing trial?',
     choices: [['normal', 'Mean LA pressure stays normal, as the grade I pattern predicted'], ['pseudo', 'Mean LA pressure rises and E/A rises into the pseudonormal range'], ['hidden', 'Mean LA pressure rises by more than 5 mmHg while E/A stays below 0.8']],
     run() {
       const a = state(1, { breath: 'vent' }), b = state(1, { breath: 'sbt' }), c = state(2, { breath: 'vent' }), d = state(2, { breath: 'sbt' }), dl = b.LAP - a.LAP;
