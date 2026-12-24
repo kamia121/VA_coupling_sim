@@ -110,6 +110,7 @@ node tests/quoted_numbers.test.mjs # compare published model examples with curre
 node tests/shock.test.mjs           # drug directions and kinetics, Fick identities, venous return, LVOT obstruction, course of each shock case
 node tests/diastolic.test.mjs       # echo pattern of each grade, reversibility, tolerance directions, quoted numbers, cohort data current
 node tests/vp.test.mjs              # Vp surrogate directions against published findings, e′ scaled from τ and EF with its manual override, the color M-mode measurement, and every number quoted on icu.html
+node tests/colormmode.test.mjs      # slope of the first aliasing contour recovered from the rendered color M-mode for every ICU patient
 node tests/pacco.test.mjs           # thermodilution (Stewart–Hamilton) and Fick cardiac output, the error sources of each, and PVR
 node tests/pericard.test.mjs        # pericardial cases against published findings
 node tests/pressure.test.mjs        # zeroing, pleural pressure and catheter response
