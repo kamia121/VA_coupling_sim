@@ -747,7 +747,8 @@ td.flagged { color: var(--flag); font-weight: 600; }
 .wd-goaltext { font-size: 0.92rem; }
 .wd-step { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 10px; }
 .wd-step p { margin: 0 0 6px; }
-.wd-step .k, .wd-pred .k { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+.ward .k { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); margin: 10px 0 2px; }
+.wd-step .k, .wd-pred .k { color: var(--accent); }
 .wd-pred-r { font-size: 0.92rem; color: var(--text-muted); }
 .wd-warn { color: var(--flag); font-weight: 600; }
 .wd-goal { color: var(--trace-vol); font-weight: 600; }
