@@ -10,7 +10,7 @@ import { GRADES, MV_AREA, PV_AREA, CUT, CUT25, LAP_WET, SURGE, SBT, VENT, ISCHEM
 import { QUESTIONS } from './diastquiz.js';
 import { COHORT } from './diastdata.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
-import { afPeaks, annulusTraces, dopplerSweep, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep } from './dopplerspec.js';
+import { afPeaks, annulusTraces, dopplerSweep, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep, venousTraces } from './dopplerspec.js';
 import { ecgWave } from './ecgwave.js';
 import { addExport, header, even } from './export.js';
 
@@ -224,7 +224,8 @@ function drawTDI() {
 }
 // Pulmonary venous flow into the LA: systolic (S) and diastolic (D) forward waves, atrial reversal (Ar).
 function drawPV() {
-  const plot = screen('scr-pv'), sw = dopplerSweep(st.curSol), s = sampleSweep(sw, plot.n, (b, i) => b.rec.Qla[i] / PV_AREA);
+  const plot = screen('scr-pv'), sw = dopplerSweep(st.curSol), v = venousTraces(sw, PV_AREA);
+  const s = sampleSweep(sw, plot.n, (b, i) => v.get(b)[i]);
   const vmax = Math.max(80, 20 * Math.ceil(Math.max(...s.v) / 20));
   // Keep the usual 72% baseline unless the full reversal needs more room above the ECG.
   const min = Math.min(...s.v), usual = vmax - vmax / 0.72;

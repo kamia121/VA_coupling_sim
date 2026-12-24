@@ -1,5 +1,5 @@
 // Bibliography. Every entry was checked against its PubMed record (PMID, title, authors,
-// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983, reddy1978 and vmac2002 on 2026-12-24). Page text cites entries by key.
+// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983, reddy1978, vmac2002 and mitchell2019 on 2026-12-24). Page text cites entries by key.
 export const REFS = [
  {
   "key": "suga1973",
@@ -2031,6 +2031,17 @@ export const REFS = [
   "pages": "1531-40",
   "pmid": "11911755",
   "doi": "10.1001/jama.287.12.1531"
+ },
+ {
+  "key": "mitchell2019",
+  "authors": "Mitchell C, Rahko PS, Blauwet LA, et al.",
+  "title": "Guidelines for performing a comprehensive transthoracic echocardiographic examination in adults: recommendations from the American Society of Echocardiography",
+  "journal": "J Am Soc Echocardiogr",
+  "year": 2019,
+  "volume": "32",
+  "pages": "1-64",
+  "pmid": "30282592",
+  "doi": "10.1016/j.echo.2018.06.004"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));

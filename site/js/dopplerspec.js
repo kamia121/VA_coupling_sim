@@ -90,7 +90,7 @@ export function renderSpectrum(v, opts, noise = makeSpeckle(v.length, opts)) {
     if (!x || speed > Math.abs(v[x - 1]) || v[x] * v[x - 1] <= 0) peak = speed;
     if (!speed && !flash[x]) continue;
     const decay = peak ? 1 - speed / peak : 0;
-    const spread = (pulmonary ? 0.16 + 0.18 * decay : 0.055 + 0.24 * decay) * len + pxPerCm;
+    const spread = (pulmonary ? 0.16 + 0.18 * decay : 0.05 + 0.04 * decay) * len + pxPerCm;
     const tail = spread * (1 + 0.45 * flutter);
     const modal = 1.2 * dpr + 0.8 * pxPerCm + 0.045 * len;
     const power = (pulmonary ? 182 : 216) + gain + 32 * flutter;
@@ -176,6 +176,31 @@ export function sampleSweep(sw, n, fn) {
   }
   for (; k < n; k++) { out[k] = out[k - 1]; ph[k] = ph[k - 1]; Ts[k] = Ts[k - 1]; }
   return { v: out, ph, Ts, beatStarts };
+}
+
+// Pulmonary venous velocity for the display. In AF the QRS often interrupts filling. The model's ideal
+// mitral valve then shuts within a few milliseconds, and the step in LA pressure puts a spike narrower
+// than a Doppler analysis window on the venous trace. Average it over a finite closure, only around the
+// QRS and only in AF, so S, D and the sinus trace keep the model velocities.
+const CLOSURE = { sigma: 0.010, before: 0.015, after: 0.030, fade: 0.015 };
+export function venousTraces({ beats, prev, next }, area) {
+  if (beats[0] === beats[1]) return new Map([[beats[0], Array.from(beats[0].rec.Qla, (q) => q / area)]]);
+  const all = [prev, ...beats, next], flow = all.flatMap((b) => [...b.rec.Qla]), out = new Map();
+  let start = prev.rec.Qla.length;
+  for (const b of beats) {
+    const n = b.rec.Qla.length, half = Math.round(3 * CLOSURE.sigma / b.dt);
+    const kernel = Array.from({ length: 2 * half + 1 }, (_, k) => Math.exp(-0.5 * ((k - half) * b.dt / CLOSURE.sigma) ** 2));
+    const sum = kernel.reduce((x, y) => x + y, 0);
+    out.set(b, Array.from(b.rec.Qla, (q, i) => {
+      const past = i * b.dt - CLOSURE.after, ahead = (n - i) * b.dt - CLOSURE.before;
+      const w = Math.min(1, Math.max(0, 1 - Math.min(past, ahead) / CLOSURE.fade));
+      if (!w) return q / area;
+      const mean = kernel.reduce((m, k, j) => m + k * flow[start + i + j - half], 0) / sum;
+      return (q + w * (mean - q)) / area;
+    }));
+    start += n;
+  }
+  return out;
 }
 
 // Only the first opening and final closure of filling give clicks. Ignore pauses

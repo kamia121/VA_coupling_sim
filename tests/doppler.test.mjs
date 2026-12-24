@@ -2,11 +2,11 @@
 // to locate either the PW edge or the tissue band. Run with node tests/doppler.test.mjs.
 import assert from 'node:assert/strict';
 import { simulate } from '../site/js/engine.js';
-import { GRADES, MV_AREA, echo, readout, solveCond } from '../site/js/diastcore.js';
-import { afPeaks, annulusTrace, annulusTraces, dopplerSweep, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep } from '../site/js/dopplerspec.js';
+import { GRADES, MV_AREA, echo, readout, solveCond, PV_AREA } from '../site/js/diastcore.js';
+import { afPeaks, annulusTrace, annulusTraces, dopplerSweep, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep, venousTraces } from '../site/js/dopplerspec.js';
 
 const norm = simulate({ mvArea: MV_AREA });
-const pvArea = Math.max(...norm.rec.Qla) / 55;   // the screen's existing velocity calibration
+const pvArea = PV_AREA;
 
 function measure(buf, { height, baseline, pxPerCm, mode }) {
   const width = buf.length / height;
@@ -27,12 +27,12 @@ let worstPW = 0, worstTDI = 0;
 function checkSweep(grade, af = false) {
   const sol = solveCond(grade.params, af ? { rhythm: 'af', afRate: 110 } : {});
   const sw = dopplerSweep(sol), { beats } = sw, e = readout(sol).echo;
-  const tissue = annulusTraces(sw, e, norm.lv.fwdSV);
+  const tissue = annulusTraces(sw, e, norm.lv.fwdSV), venous = venousTraces(sw, pvArea);
   // Phone, live high-density canvas, and slide export, excluding the margins.
   for (const [w, h, dpr] of [[250, 116, 1], [635, 204, 2], [1050, 370, 1]]) {
     const n = w * dpr, height = h * dpr;
     const mv = sampleSweep(sw, n, (b, i) => b.rec.Qmv[i] / MV_AREA);
-    const pv = sampleSweep(sw, n, (b, i) => b.rec.Qla[i] / pvArea);
+    const pv = sampleSweep(sw, n, (b, i) => venous.get(b)[i]);
     const td = sampleSweep(sw, n, (b, i) => tissue.get(b)[i]);
     function recover(s, lo, hi, options) {
       const pxPerCm = height / (hi - lo);
@@ -40,7 +40,9 @@ function checkSweep(grade, af = false) {
       return measure(renderSpectrum(s.v, opts), opts);
     }
     const inflow = recover(mv, 0, 140, { mode: 'pw', seed: 1453, clicks: mitralClicks(sw, n) });
-    const venous = recover(pv, Math.min(...pv.v) < -80 * 7 / 18 ? -40 : -80 * 7 / 18, 80, { mode: 'pw', pulmonary: true, seed: 3733 });
+    // The same axis as drawPV: grade I has a systolic peak above 80 cm/s.
+    const top = Math.max(80, 20 * Math.ceil(Math.max(...pv.v) / 20)), low = Math.min(...pv.v), usual = top - top / 0.72;
+    const vein = recover(pv, low < usual ? 20 * Math.floor(low / 20) : usual, top, { mode: 'pw', pulmonary: true, seed: 3733 });
     const annulus = recover(td, -16, 16, { mode: 'tdi', seed: 2791 });
     assert.ok(inflow.every((v, i) => mv.v[i] > 0 || v === 0), 'No false flow during mitral closure or valve clicks');
 
@@ -60,13 +62,15 @@ function checkSweep(grade, af = false) {
       }
       // AF readouts average several cycles. Use the individual, sometimes truncated, waves.
       peak('E', max(inflow, mvo, a), ref.E);
-      peak('S', max(venous, start, mvo), ref.S / pvArea);
-      peak('D', max(venous, mvo, end), ref.D / pvArea);
+      // In AF the QRS can cut D off on its upstroke. The display averages over mitral closure there, so
+      // compare with the displayed velocity. checkBoundaries holds the marked S and D to the model.
+      peak('S', max(vein, start, mvo), af ? max(pv.v, start, mvo) : ref.S / pvArea);
+      peak('D', max(vein, mvo, end), af ? max(pv.v, mvo, end) : ref.D / pvArea);
       peak('s′', max(annulus, start, mvo), Math.max(...tissue.get(b)), true);
       peak('e′', reverse(annulus, mvo, a), af ? reverse(tissue.get(b), open) : e.ep, true);
       if (af) continue;
       peak('A', max(inflow, a, end), ref.A);
-      peak('Ar', reverse(venous, a, end), reverse(Qla, atrial) / pvArea);
+      peak('Ar', reverse(vein, a, end), reverse(Qla, atrial) / pvArea);
       peak('a′', reverse(annulus, a, end), e.ap, true);
       // Check the deceleration limb used for DT, where the window fills in.
       const errors = [];
@@ -101,6 +105,15 @@ function checkBoundaries(grade, rate) {
     assert.ok(-Math.min(...v) <= Math.max(e.ep, e.ap || 0, 3.2) + 1e-9, `${label} beat ${j + 1} filling plus isovolumic dip`);
     before = v;
   }
+  // Averaging over mitral closure stays within 45 ms after and 30 ms before the QRS, in AF alone.
+  const venous = venousTraces(sw, pvArea);
+  for (const x of beats) {
+    const shown = venous.get(x), raw = x.rec.Qla, m = raw.length;
+    for (let i = 0; i < m; i++) {
+      if (rate && (i * x.dt < 0.046 || (m - i) * x.dt < 0.031)) continue;
+      assert.ok(Math.abs(shown[i] - raw[i] / pvArea) < 1e-9, `${label} venous trace is the model flow away from the QRS`);
+    }
+  }
   if (!rate) return;
 
   // The marked E wave is among the tall ones of the sweep, and the ejection is that of the next beat.
@@ -111,7 +124,7 @@ function checkBoundaries(grade, rate) {
   for (const n of [250, 635, 1270, 1050]) {
     const td = sampleSweep(sw, n, (beat, i) => tissue.get(beat)[i]);
     const mv = sampleSweep(sw, n, (beat, i) => beat.rec.Qmv[i] / MV_AREA);
-    const pv = sampleSweep(sw, n, (beat, i) => beat.rec.Qla[i] / pvArea);
+    const pv = sampleSweep(sw, n, (beat, i) => venous.get(beat)[i]);
     const { iS: sp, iD: ep } = afPeaks(sw, td, 'tdi', e);
     const { iS: S, iD: D } = afPeaks(sw, pv, 'pv', e);
     const { iD: E } = afPeaks(sw, mv, 'mv', e);
@@ -123,6 +136,9 @@ function checkBoundaries(grade, rate) {
     // In short cycles filling can continue past the next QRS, but not into the next ejection.
     const avo = next.rec.Qao.findIndex((q) => q > 0);
     assert.ok(pv.v[D] > 10, `${label} D sits on a visible wave`);
+    const raw = next.rec.Qla.filter((_, i) => next.rec.Qao[i] > 0);
+    assert.ok(Math.abs(pv.v[S] - Math.max(...raw) / pvArea) <= 3, `${label} marked S matches the model`);
+    assert.ok(Math.abs(pv.v[D] - Math.max(...b.rec.Qla.slice(mvo)) / pvArea) <= 3, `${label} marked D matches the model`);
     for (const x of [E, ep, D]) {
       assert.ok(x >= start && (x < mid ? td.ph[x] >= b.rec.t[mvo] : td.ph[x] < next.rec.t[avo]), `${label} same filling wave`);
     }
