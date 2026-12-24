@@ -142,7 +142,7 @@ async function writePptx(spec, job, gif) {
   const w = Math.min(boxW, boxH / a), h = w * a;
   s.addImage({ data: (await toDataUrl(gif)).replace(/^data:/, ''), x: 0.5 + (boxW - w) / 2, y: 1.1, w, h, altText: spec.caption });
   s.addText(spec.caption, { x: 0.5, y: 6.5, w: 12.33, h: 0.45, fontFace: 'Calibri', fontSize: 13, color: '202421', margin: 0, valign: 'top' });
-  s.addText([{ text: 'Model output from the VA Coupling Simulator, not patient data. Open this state: ', options: {} },
+  s.addText([{ text: 'Model output from the Hemodynamic Simulators site, not patient data. Open this state: ', options: {} },
     { text: 'link', options: { hyperlink: { url: location.href } } }],
   { x: 0.5, y: 7.0, w: 12.33, h: 0.3, fontFace: 'Calibri', fontSize: 10, color: '686C65', margin: 0 });
   s.addNotes(`${spec.caption}\n\n${spec.notes || ''}\n\nSource: ${location.href}`.trim());

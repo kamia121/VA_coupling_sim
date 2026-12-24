@@ -1,6 +1,6 @@
-# Ventricular–Arterial Coupling: Simulator and Tutorial
+# Hemodynamic Simulators
 
-This is a teaching website for left ventricular–arterial (LV–Ea) and right ventricular–pulmonary arterial (RV–PA) coupling. It is written for clinicians learning the topic from first principles, with optional detail for readers who already use pressure–volume analysis. Each simulated pressure–volume loop is drawn over the normal ventricle so the reader can see what changed. The site also covers how echocardiography and the pulmonary artery catheter estimate coupling at the bedside.
+Hemodynamic Simulators is a teaching website built on one model of the circulation. It began with left ventricular–arterial (LV–Ea) and right ventricular–pulmonary arterial (RV–PA) coupling, and now also covers diastolic dysfunction, shock, the pericardium and pressure measurement. The site was first named Ventricular–Arterial Coupling, and the repository keeps the name `VA_coupling_sim`. It is written for clinicians learning the topic from first principles, with optional detail for readers who already use pressure–volume analysis. Each simulated pressure–volume loop is drawn over the normal ventricle so the reader can see what changed. The site also covers how echocardiography and the pulmonary artery catheter estimate coupling at the bedside.
 
 The site is static HTML and JavaScript, so there is no server to maintain. It works on any device with a browser and is deployed with GitHub Pages.
 
