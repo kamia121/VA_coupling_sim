@@ -569,25 +569,85 @@ function labelWaves(g, out, s0, map, Y, pos = st.pos) {
 // ---------- catheter diagram ----------
 // Schematic heart with the catheter entering from the SVC; the tip sits in the chosen position, and the
 // balloon is inflated in a PA branch at the wedge. In the all-positions view every site is marked.
-const TIP = { ra: [118, 128], rv: [150, 176], pa: [168, 72], wedge: [226, 48] };
-function drawHeart() {
+const TIP = { ra: [70, 120], rv: [120, 173], pa: [144, 87], wedge: [14, 67] };
+export function drawHeart() {
   const svg = $('#pac-heart'); if (!svg) return;
-  const all = st.view === 'all', i = POS.findIndex((p) => p[0] === st.pos);
-  const path = [[110, 8], [112, 70], [118, 128], [138, 170], [150, 176], [160, 150], [162, 110], [168, 72], [200, 55], [226, 48]];
-  const upto = all ? path.length : [3, 5, 8, 10][i];
-  const pts = path.slice(0, upto).map((p) => p.join(',')).join(' ');
-  const mark = (k, on) => { const [x, y] = TIP[k]; return `<circle cx="${x}" cy="${y}" r="${on ? 5.5 : 3.5}" class="${on ? 'tip on' : 'tip'}"/>`; };
+  const all = st.view === 'all', wedge = all || st.pos === 'wedge';
+  // Successive cubic segments share a tangent at each tip. The RPA passes behind the aorta and SVC.
+  const route = [
+    `M70 15 C70 55 65 100 ${TIP.ra}`,
+    `C75 140 98 173 ${TIP.rv}`,
+    `C145 173 129 117 ${TIP.pa}`,
+    'C149 77 145 59 126 59',
+  ];
+  const shaft = (d) => `<path class="cath" d="${d}"/><path d="${d}"/>`;
+  const mark = (k) => {
+    const [x, y] = TIP[k], angle = { ra: 80, rv: 12, pa: -69 }[k];
+    return `${k === 'wedge' ? '<ellipse class="balloon" cx="28" cy="67" rx="8" ry="5.7"/>'
+      : `<ellipse class="balloon" cx="${x - 9}" cy="${y}" rx="5" ry="2" transform="rotate(${angle} ${x} ${y})"/>`}
+      <circle class="port" cx="${x}" cy="${y}" r="3.6"/>`;
+  };
+  const i = POS.findIndex(([k]) => k === st.pos);
   svg.innerHTML = `
-    <path class="ch" d="M96 92 C70 96 66 150 96 162 C112 168 126 158 128 140 C130 116 118 92 96 92 Z"/>
-    <path class="ch" d="M104 150 C112 186 150 214 178 204 C196 196 190 150 172 128 C156 112 128 120 116 136 Z"/>
-    <path class="ch" d="M150 120 C150 90 160 70 176 62 L232 40 M176 62 L210 90"/>
-    <path class="ch lh" d="M186 110 C206 96 238 104 240 128 C242 148 222 156 204 150 C190 144 182 126 186 110 Z"/>
-    <path class="ch lh" d="M178 204 C214 212 250 180 246 150 C236 176 206 190 180 170"/>
-    <line class="ch" x1="110" y1="0" x2="110" y2="92"/>
-    <text x="72" y="130">RA</text><text x="130" y="196">RV</text><text x="178" y="56">PA</text><text x="214" y="132">LA</text><text x="222" y="186">LV</text><text x="116" y="16">SVC</text>
-    <polyline class="cath" points="${pts}"/>
-    ${all ? POS.map(([k]) => mark(k, true)).join('') : mark(st.pos, true)}
-    ${(all || st.pos === 'wedge') ? '<ellipse class="balloon" cx="222" cy="49" rx="6" ry="4.5"/>' : ''}`;
+    <defs>
+      <linearGradient id="pac-muscle" x2=".8" y2="1">
+        <stop stop-color="var(--vein)"/><stop offset=".48" stop-color="var(--mon-current)"/><stop offset="1" stop-color="var(--trace-paw)"/>
+      </linearGradient>
+      <radialGradient id="pac-blood" cx=".44" cy=".57" r=".6">
+        <stop stop-color="var(--surface)"/><stop offset=".65" stop-color="var(--blue)"/><stop offset="1" stop-color="var(--blue)"/>
+      </radialGradient>
+      <linearGradient id="pac-lv" x2=".85" y2=".6">
+        <stop stop-color="var(--artery)"/><stop offset=".62" stop-color="color-mix(in srgb, var(--artery) 60%, var(--rose))"/><stop offset="1" stop-color="var(--artery)"/>
+      </linearGradient>
+      <radialGradient id="pac-gold" cx=".35" cy=".28" r=".75">
+        <stop stop-color="#FFFAD6"/><stop offset=".6" stop-color="#FBD067"/><stop offset="1" stop-color="#DA8E2B"/>
+      </radialGradient>
+    </defs>
+    <g fill="var(--blue)" stroke="var(--vein)" stroke-width="3">
+      <path id="pac-rpa" d="M131 48 C101 47 67 47 47 50 C37 51 34 37 16 33 L13 42 C26 45 31 52 33 58 C27 61 14 60.5 6 60.5 L6 73.5 L33 73.5 C55 68 90 70 131 70"/>
+    </g>
+    ${wedge ? shaft(`M126 59 C95 59 61 56 40 65 C35 67 30 67 ${TIP.wedge}`) + mark('wedge') : ''}
+
+    <g stroke="var(--artery)" stroke-width="1.3" fill="url(#pac-lv)">
+      <path d="M101 126 C95 87 90 57 102 39 L93 16 L104 12 L112 29 L123 24 L124 7 L135 7 L135 22 L147 22 L155 8 L165 12 L159 26 C184 34 198 61 193 102 L170 112 C175 77 164 47 141 49 C114 51 124 96 146 128Z"/>
+      <path fill="none" stroke="var(--rose)" stroke-width="4" opacity=".6" d="M106 80 C96 18 174 15 183 72"/>
+      <path d="M196 104 L239 89 L243 101 L216 113 L244 117 L241 130 L201 126Z"/>
+      <path d="M136 110 C151 74 211 78 224 107 C233 126 221 137 217 143 C246 184 222 239 197 242 C169 244 104 202 101 158Z"/>
+      <path fill="var(--rose)" d="M157 114 C160 87 208 86 218 110 C225 127 210 135 203 141 C221 156 223 198 198 221 C182 212 155 177 157 148Z"/>
+      <path fill="var(--surface)" d="M157 134 Q171 141 178 160 Q177 142 164 132Z M210 134 Q196 136 190 156 Q201 143 211 141Z"/>
+      <path fill="none" opacity=".65" d="M177 158 L173 181 M178 158 L178 185 M191 155 L211 175 M192 155 L207 181"/>
+      <path stroke="none" d="M211 194 Q218 169 208 170 Q204 174 206 185Z M164 177 L180 193 Q179 169 172 172Z"/>
+    </g>
+
+    <path fill="url(#pac-muscle)" stroke="var(--vein)" stroke-width="1.3" d="
+      M55 12 C55 43 58 77 48 94 C23 110 21 153 45 170 L45 233 L73 233 L73 177
+      C91 211 143 233 190 232 C163 199 149 162 158 115 C168 104 159 86 180 78
+      C198 71 209 78 228 82 L232 71 L214 62 L246 53 L242 38 C213 41 193 51 175 49
+      C154 46 143 44 126 45 L126 73 C134 73 132 77 124 85 C117 92 119 104 117 111
+      C114 123 109 126 104 130 C106 104 93 95 87 90 C81 68 85 34 85 12Z"/>
+    <path id="pac-lumen" fill="url(#pac-blood)" stroke="var(--vein)" stroke-width="1.1" d="
+      M126 70 C141 70 134 80 129 86 C121 96 125 105 122 112 C120 122 115 130 103 137
+      C99 110 90 99 83 94 C76 76 81 33 81 12 L59 12
+      C59 45 63 84 51 98 C28 110 29 155 50 167 L49 233 L69 233 L69 176
+      C69 170 74 169 79 170 C91 192 127 214 171 219 C146 181 141 154 153 112
+      C162 101 153 84 177 75 C198 67 211 75 226 78 L228 73 L202 62 L242 50
+      L240 42 C213 45 194 55 174 53 C155 51 146 48 126 48"/>
+    <g fill="url(#pac-muscle)" opacity=".8">
+      <path d="M96 191 Q103 194 109 188 Q114 186 117 195 Q120 202 127 207Z M163 215 Q151 190 152 178 Q148 162 143 171 Q138 183 163 215Z"/>
+      <path d="M34 123 Q41 107 50 107 Q42 105 34 123 M35 142 Q39 151 51 154 Q42 155 35 142"/>
+    </g>
+    <path fill="none" stroke="var(--vein)" stroke-width=".9" d="M102 183 L114 192 M105 185 L120 199 M120 150 L146 174 M120 150 L143 181"/>
+    <g fill="var(--surface)" stroke="var(--vein)" stroke-width="1.3">
+      <path d="M79 170 Q94 172 106 186 Q91 182 79 170Z M103 137 Q115 138 122 152 Q112 147 103 137Z"/>
+      <path d="M122 112 Q129 109 129 96 Q123 104 122 112Z M153 112 Q147 107 149 95 Q155 103 153 112Z"/>
+    </g>
+    <path fill="none" stroke="var(--muted)" d="M37 22 L52 22 M34 220 L42 220 M198 29 L182 45"/>
+    <text x="21" y="26">SVC</text><text x="209" y="30">PA</text>
+    <text x="20" y="224">IVC</text>
+    <text x="51" y="134">RA</text><text x="132" y="199">RV</text>
+    <text x="190" y="118">LA</text><text x="193" y="190">LV</text>
+    ${shaft(route.slice(0, wedge ? 4 : i + 1).join(' '))}
+    ${all ? POS.slice(0, 3).map(([k]) => mark(k)).join('') : wedge ? '' : mark(st.pos)}`;
   $('#pac-heart-cap').textContent = all ? 'All four sites at once (four catheters in the model).'
     : { ra: 'Tip in the right atrium: RA pressure (CVP).', rv: 'Tip across the tricuspid valve in the RV.', pa: 'Tip past the pulmonic valve in the main PA.', wedge: 'Balloon inflated in a PA branch: the tip sees LA pressure through the capillary bed.' }[st.pos];
 }

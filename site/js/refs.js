@@ -1,5 +1,5 @@
 // Bibliography. Every entry was checked against its PubMed record (PMID, title, authors,
-// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983 and reddy1978 on 2026-12-24). Page text cites entries by key.
+// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983, reddy1978, vmac2002 and mitchell2019 on 2026-12-24). Page text cites entries by key.
 export const REFS = [
  {
   "key": "suga1973",
@@ -2022,15 +2022,81 @@ export const REFS = [
   "doi": "10.1161/01.cir.68.6.1304"
  },
  {
-  "key": "reddy1978",
-  "authors": "Reddy PS, Curtiss EI, O'Toole JD, et al.",
-  "title": "Cardiac tamponade: hemodynamic observations in man",
+  "key": "appleton1997",
+  "authors": "Appleton CP",
+  "title": "Hemodynamic determinants of Doppler pulmonary venous flow velocity components: new insights from studies in lightly sedated normal dogs",
+  "journal": "J Am Coll Cardiol",
+  "year": 1997,
+  "volume": "30",
+  "pages": "1562-74",
+  "pmid": "9362417",
+  "doi": "10.1016/s0735-1097(97)00354-9"
+ },
+ {
+  "key": "klein1994",
+  "authors": "Klein AL, Burstow DJ, Tajik AJ, et al.",
+  "title": "Effects of age on left ventricular dimensions and filling dynamics in 117 normal persons",
+  "journal": "Mayo Clin Proc",
+  "year": 1994,
+  "volume": "69",
+  "pages": "212-24",
+  "pmid": "8133658",
+  "doi": "10.1016/s0025-6196(12)61059-3"
+ },
+ {
+  "key": "ren1993",
+  "authors": "Ren WD, Visentin P, Nicolosi GL, et al.",
+  "title": "Effect of atrial fibrillation on pulmonary venous flow patterns: transoesophageal pulsed Doppler echocardiographic study",
+  "journal": "Eur Heart J",
+  "year": 1993,
+  "volume": "14",
+  "pages": "1320-7",
+  "pmid": "8262077",
+  "doi": "10.1093/eurheartj/14.10.1320"
+ },
+ {
+  "key": "chao2000",
+  "authors": "Chao TH, Tsai LM, Tsai WC, et al.",
+  "title": "Effect of atrial fibrillation on pulmonary venous flow patterns assessed by Doppler transesophageal echocardiography",
+  "journal": "Chest",
+  "year": 2000,
+  "volume": "117",
+  "pages": "1546-50",
+  "pmid": "10858381",
+  "doi": "10.1378/chest.117.6.1546"
+ },
+ {
+  "key": "kuecherer1990",
+  "authors": "Kuecherer HF, Muhiudeen IA, Kusumoto FM, et al.",
+  "title": "Estimation of mean left atrial pressure from transesophageal pulsed Doppler echocardiography of pulmonary venous flow",
   "journal": "Circulation",
-  "year": 1978,
-  "volume": "58",
-  "pages": "265-72",
-  "pmid": "668074",
-  "doi": "10.1161/01.cir.58.2.265"
+  "year": 1990,
+  "volume": "82",
+  "pages": "1127-39",
+  "pmid": "2401056",
+  "doi": "10.1161/01.cir.82.4.1127"
+ },
+ {
+  "key": "vmac2002",
+  "authors": "Publication Committee for the VMAC Investigators",
+  "title": "Intravenous nesiritide vs nitroglycerin for treatment of decompensated congestive heart failure: a randomized controlled trial",
+  "journal": "JAMA",
+  "year": 2002,
+  "volume": "287",
+  "pages": "1531-40",
+  "pmid": "11911755",
+  "doi": "10.1001/jama.287.12.1531"
+ },
+ {
+  "key": "mitchell2019",
+  "authors": "Mitchell C, Rahko PS, Blauwet LA, et al.",
+  "title": "Guidelines for performing a comprehensive transthoracic echocardiographic examination in adults: recommendations from the American Society of Echocardiography",
+  "journal": "J Am Soc Echocardiogr",
+  "year": 2019,
+  "volume": "32",
+  "pages": "1-64",
+  "pmid": "30282592",
+  "doi": "10.1016/j.echo.2018.06.004"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));

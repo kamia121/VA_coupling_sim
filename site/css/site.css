@@ -223,12 +223,10 @@ details.panel summary { cursor: pointer; font-weight: 600; }
 .cases { margin: 8px 0 18px; }
 .station { border-top: 1px solid var(--border); padding-top: 10px; margin-bottom: 26px; }
 .station h2 { margin: 0.4em 0 0.6em; }
-.acq { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 12px; }
-@media (max-width: 600px) { .acq { grid-template-columns: 110px minmax(0, 1fr); } }
+.acq { display: grid; grid-template-columns: clamp(260px, 26vw, 308px) minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 12px; }
 .view svg { width: 100%; height: auto; display: block; background: var(--mon-bg); border-radius: 0; border: 1px solid var(--mon-border); }
-.view .vt { font-size: 9px; fill: var(--mon-axis); text-anchor: middle; }
-.view .vc { stroke: var(--mon-flag); stroke-width: 1.8; stroke-dasharray: 4 3; }
-.view .vg { fill: none; stroke: var(--mon-flag); stroke-width: 1.8; }
+.view .vt { font-size: 13px; font-weight: 500; fill: var(--mon-text); text-anchor: middle; }
+.view .vc { stroke: #FFD175; stroke-width: 1.9; stroke-dasharray: 4 3; }
 .steps { margin: 0; padding-left: 1.2em; font-size: 0.93rem; }
 .steps li { margin-bottom: 4px; }
 .steps b { color: var(--trace-paw); margin-right: 4px; }
@@ -336,7 +334,8 @@ button.btn.primary[aria-pressed="true"] { color: var(--on-accent); background: v
   .handle .hit { r: 22; }
 
   /* echo lab */
-  .acq { grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
+  .acq { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .acq .view { width: min(100%, 336px); justify-self: center; }
   .steps { font-size: 0.85rem; }
   .station h2 { font-size: 1.1rem; }
   .monitor { padding: 8px; }
@@ -514,18 +513,23 @@ body[data-view="both"] .pv-card { position: static; }
 @keyframes log-new { from { background: var(--flag-bg); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .log li.log-new { animation: none; } }
 /* PA catheter: diagram beside the readouts, challenge and question panels */
-.pac-row { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 12px; align-items: start; margin-top: 10px; }
+.pac-row { display: grid; grid-template-columns: clamp(248px, 26vw, 304px) minmax(0, 1fr); gap: 12px; align-items: start; margin-top: 10px; }
 @media (max-width: 600px) { .pac-row { grid-template-columns: minmax(0, 1fr); } }
 .pac-heart-fig { margin: 0; }
-.pac-heart-fig svg { width: 100%; height: auto; display: block; background: var(--surface-2); border-radius: 6px; }
+.pac-heart-fig svg { width: 100%; max-width: 360px; height: auto; display: block; margin: auto; background: var(--surface); }
 .pac-heart-fig figcaption { font-size: 0.8rem; margin-top: 4px; }
-#pac-heart .ch { fill: none; stroke: var(--text-muted); stroke-width: 2; }
-#pac-heart .ch.lh { stroke-dasharray: 3 3; opacity: 0.7; }
-#pac-heart text { font-size: 11px; fill: var(--text-muted); font-family: inherit; }
-#pac-heart .cath { fill: none; stroke: #C9A227; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-#pac-heart .tip { fill: #C9A227; }
-#pac-heart .tip.on { fill: #E0B84A; stroke: var(--text); stroke-width: 1.2; }
-#pac-heart .balloon { fill: none; stroke: #E0B84A; stroke-width: 1.8; }
+#pac-heart {
+  --vein: color-mix(in srgb, var(--trace-paw) 80%, var(--surface));
+  --artery: color-mix(in srgb, var(--trace-flow) 69%, var(--surface));
+  --blue: color-mix(in srgb, var(--trace-paw) 22%, var(--surface));
+  --rose: color-mix(in srgb, var(--trace-flow) 16%, var(--surface));
+  stroke-linejoin: round; stroke-linecap: round;
+}
+#pac-heart text { font-size: 13px; font-weight: 600; text-anchor: middle; fill: var(--ink); }
+#pac-heart .cath { fill: none; stroke: #704618; stroke-width: 4; }
+#pac-heart .cath + path { fill: none; stroke: #FFD365; stroke-width: 2.4; }
+#pac-heart .port { fill: #FFE398; stroke: #593E1E; stroke-width: 1.5; }
+#pac-heart .balloon { fill: url(#pac-gold); stroke: #865D20; stroke-width: 1; }
 .pac-row .pac-tiles { margin-top: 0; }
 .pac-extra { margin-top: 14px; }
 .pac-extra .card p { font-size: 0.92rem; }
@@ -690,7 +694,8 @@ td.flagged { color: var(--flag); font-weight: 600; }
 .pl-controls select, .pl-controls input[type=range] { width: 100%; }
 .pl-plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
 .pl-plots .fig { margin: 0; }
-.pl-figure svg { max-height: 330px; }
+.pl-figure svg { max-height: 330px; stroke-linejoin: round; stroke-linecap: round; }
+.pl-figure text { font-size: 14px; font-weight: 500; }
 /* The result of a lab stays on screen while the controls beside or beneath it scroll. */
 .pl-out { position: sticky; top: 0; z-index: 6; align-self: start; background: var(--surface); padding: 2px 0 4px; min-width: 0; }
 .pl-out .tiles { margin: 8px 0 0; }
@@ -702,7 +707,8 @@ td.flagged { color: var(--flag); font-weight: 600; }
   .pl-out .tiles { max-width: 100%; }
   .pl-out { order: -1; position: sticky; top: 0; margin: 0 -14px; padding: 4px 14px 6px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28); }
   .pl-figure { padding: 4px; margin: 0; }
-  .pl-figure svg { max-height: 190px; }
+  .pl-figure svg { max-height: 204px; }
+  .pl-figure text { font-size: 17.5px; }
   .pl-out .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
   .pl-out .tile { padding: 3px 6px 4px; border-left-width: 3px; }
   .pl-out .tile-v { font-size: 1rem; }
@@ -727,3 +733,33 @@ td.flagged { color: var(--flag); font-weight: 600; }
 
 @media (min-width: 761px) { .pc-grid .pl-controls { position: sticky; top: 8px; align-self: start; } }
 @media (max-width: 480px) { #cases .data td:first-child, #cases .data th:first-child { min-width: 150px; } }
+
+/* Ward round (diastolic lab) */
+.ward { max-width: 900px; }
+.ward .seg button { min-width: 42px; }
+.ward h3 { margin: 2px 0 6px; }
+.wd-vitals { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 18px; align-items: start; margin: 12px 0; padding: 10px 12px; border: 1px solid var(--rule); background: var(--paper); }
+.wd-v span { display: block; min-height: 2.2em; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.7rem; line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.wd-v b { display: block; font-size: 1.05rem; font-weight: 600; }
+.wd-bar { position: relative; height: 9px; margin: 2px 0 6px; background: var(--rule); }
+.wd-ok { position: absolute; top: 0; bottom: 0; background: var(--trace-vol); opacity: 0.5; }
+.wd-mark { position: absolute; top: -4px; width: 4px; height: 17px; margin-left: -2px; background: var(--ink); transition: left 0.5s ease; }
+.wd-goaltext { font-size: 0.92rem; }
+.wd-step { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 10px; }
+.wd-step p { margin: 0 0 6px; }
+.wd-step .k, .wd-pred .k { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+.wd-pred-r { font-size: 0.92rem; color: var(--text-muted); }
+.wd-warn { color: var(--flag); font-weight: 600; }
+.wd-goal { color: var(--trace-vol); font-weight: 600; }
+.wd-pred { margin-top: 14px; }
+.wd-pred .status { margin: 4px 0 0; }
+.wd-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; margin: 10px 0; }
+.wd-verdict.good { border-left-color: var(--trace-vol); }
+.wd-verdict.bad { border-left-color: var(--flag); }
+@media (prefers-reduced-motion: reduce) { .wd-mark { transition: none; } }
+
+/* Front page: plain subtitle and the levels list */
+.hero-sub { font-size: 0.95rem; color: var(--text-muted); max-width: 60ch; }
+.levels { max-width: 800px; }
+.levels dt { font-weight: 600; margin-top: 14px; }
+.levels dd { margin: 4px 0 0; }

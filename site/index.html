@@ -10,17 +10,18 @@
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/site.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='2' fill='%23174D82'/%3E%3Cpath d='M7 23 C11 23,19 22,25 18 C26 14,25 9,21 8 C15 8,9 11,7 17 Z' fill='none' stroke='%23FCFBF7' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='21' cy='8' r='2.3' fill='%23D95426'/%3E%3C/svg%3E">
-<title>Ventricular–Arterial Coupling</title>
-<meta name="description" content="Teaching simulator for left ventricular–arterial and right ventricular–pulmonary arterial coupling, with echocardiographic and pulmonary artery catheter correlates.">
+<title>Hemodynamic Simulators</title>
+<meta name="description" content="Teaching simulators for hemodynamics in critical care, run from one model of the circulation: ventricular–arterial coupling, diastolic dysfunction, shock, echocardiography, the pulmonary artery catheter and pressure measurement.">
 </head>
 <body>
 <main>
   <section class="hero">
     <div class="hero-text">
-      <p class="kicker">Hemodynamic simulation &amp; tutorial</p>
-      <h1>Ventricular–arterial coupling</h1>
-      <p class="hero-lede">Learn what a pressure–volume loop shows, change one part of the circulation, and follow the consequences from the model to the bedside. Each lesson begins with the physiology and then asks you to predict and inspect a response.</p>
-      <div class="btn-row"><a class="btn primary" href="learn.html">Start with the concepts &rarr;</a><a class="btn ghost" href="guide.html">Guided practice</a></div>
+      <p class="kicker">Interactive teaching labs for critical care</p>
+      <h1>Hemodynamic Simulators</h1>
+      <p class="hero-lede">The heart and the arteries work as one pump. How much blood leaves the left ventricle with each beat depends on how hard the ventricle contracts, how readily it fills, and how much the arteries resist its ejection. These pages run a working model of that circulation, in which a change to one part moves every pressure, flow and waveform downstream of it.</p>
+      <p class="hero-sub">The pressure–volume loop, the figure used throughout the site, plots the pressure inside the left ventricle against the volume of blood it holds across one heartbeat. Its width is the stroke volume.</p>
+      <div class="btn-row"><a class="btn primary" href="#start">Where to start &rarr;</a><a class="btn ghost" href="learn.html">Concepts</a></div>
     </div>
     <div class="hero-plate">
       <div class="plate-head">
@@ -43,7 +44,7 @@
     <a class="card link-card" href="interfaces.html"><span class="card-idx">04</span><h3>Interfaces</h3><p>Shock as uncoupling at four interfaces, from the LV and the arteries through the microcirculation and venous return to the RV and the pulmonary artery, with bedside calculators.</p></a>
     <a class="card link-card" href="simulator.html"><span class="card-idx">05</span><h3>Simulator</h3><p>Drag the loop, give fluid, vasopressors, inotropes, or pulmonary vasodilators, and replay each change step by step.</p></a>
     <a class="card link-card" href="shock.html"><span class="card-idx">06</span><h3>Shock lab</h3><p>Run a patient in shock on an accelerated clock, give infusions, fluid and blood, and follow the monitor, the four interfaces, oxygen transport and the loops.</p></a>
-    <a class="card link-card" href="diastolic.html"><span class="card-idx">07</span><h3>Diastolic lab</h3><p>Follow LV diastolic dysfunction from normal to grade IV on the Doppler echo, and see in a virtual cohort how each grade tolerates fluid, diuresis, afterload and atrial fibrillation.</p></a>
+    <a class="card link-card" href="diastolic.html"><span class="card-idx">07</span><h3>Diastolic lab</h3><p>Treat four patients whose ventricles fill differently, then follow LV diastolic dysfunction from normal to grade IV on the Doppler echo and see in a virtual cohort how each grade tolerates fluid, diuresis, afterload and atrial fibrillation.</p></a>
     <a class="card link-card" href="icu.html"><span class="card-idx">08</span><h3>ICU diastology</h3><p>Color M-mode flow propagation velocity and E/Vp against E/e′ as estimates of LA pressure in septic, dilated and restrictive ventricles, including when annular velocities cannot be recorded.</p></a>
     <a class="card link-card" href="scenarios.html"><span class="card-idx">09</span><h3>Scenarios</h3><p>HFpEF, HFrEF, septic shock, compensated and decompensated PAH, acute PE, and combined pre- and post-capillary PH, each with its mechanism and the management evidence.</p></a>
     <a class="card link-card" href="echo.html"><span class="card-idx">10</span><h3>Echo lab</h3><p>Learn how coupling is estimated by echo, then trace an LVOT VTI, measure the TR velocity and TAPSE, and mark RV volumes, and compare each result with the catheter values.</p></a>
@@ -54,13 +55,19 @@
   </div>
 
   <div class="prose">
-    <h2>A path through the site</h2>
-    <ol class="tour">
-      <li>Read <a href="learn.html">Concepts</a> through the Ea/Ees ratio. Use its two sliders to see how the crossing of the Ees and Ea lines moves.</li>
-      <li>Work through <a href="guide.html">Guided practice</a>. Start with a weak LV and a change in arterial load; then test why a similar ratio can hide HFpEF.</li>
-      <li>Try the mixed-shock lesson in the <a href="shock.html">Shock lab</a>. Check pressure, forward flow, and perfusion separately when MAP rises.</li>
-      <li>Use the <a href="echo.html">Echo lab</a> and <a href="pac.html">PA catheter</a> pages to see which model variables have bedside estimates and which remain uncertain.</li>
-    </ol>
+    <h2 id="start">Where to start</h2>
+    <p>One model drives every lab. These are four ways into it, by how much hemodynamics you already use.</p>
+    <dl class="levels">
+      <dt>New to hemodynamics</dt>
+      <dd>Begin with <a href="learn.html">Concepts</a>, as far as the Ea/Ees ratio, which builds the pressure–volume loop one axis at a time. Then treat the four patients in the <a href="diastolic.html#ward">ward round</a> of the Diastolic lab, which asks only for blood pressure, heart rate, the pressure in the left atrium and the cardiac output.</dd>
+      <dt>Comfortable with preload, afterload and contractility</dt>
+      <dd>Work through <a href="guide.html">Guided practice</a>, then the mixed-shock lesson in the <a href="shock.html">Shock lab</a>, which separates arterial pressure from forward flow and from tissue perfusion. The <a href="pressure.html">Pressure lab</a> covers the difference between the pressure a transducer reports and the pressure across the wall of the chamber.</dd>
+      <dt>Reading echocardiograms or catheter tracings</dt>
+      <dd>The <a href="diastolic.html">Diastolic lab</a> grades diastolic dysfunction on model-generated Doppler with the 2016 and 2025 ASE algorithms. The <a href="pac.html">PA catheter</a> page floats a catheter through each chamber and measures cardiac output by thermodilution and by the Fick method, with the errors of each. The <a href="echo.html">Echo lab</a> sets echocardiographic estimates against the catheter values in the same patient.</dd>
+      <dt>Teaching or presenting</dt>
+      <dd>Figures export as images, the virtual cohorts download as CSV, and each claim carries its source in the <a href="references.html">references</a>. The <a href="advanced.html">Advanced</a> page runs each mechanism with it switched on and off.</dd>
+    </dl>
+
     <p class="status">This is a teaching model. Its parameters are synthetic, its only reflex is the baroreflex, and it does not make treatment recommendations.</p>
   </div>
 </main>
