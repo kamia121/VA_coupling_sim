@@ -196,12 +196,15 @@ export function solveCond(base, cond = {}, warm) {
 // Mean over irregular beats, weighted by beat length (a minute is made of time, not of beats).
 function beatAverage(beats) {
   if (beats.length === 1) return null;
-  let T = 0, sv = 0, map = 0, lap = 0, mpap = 0, rap = 0, edp = 0;
+  let T = 0, sv = 0, map = 0, lap = 0, mpap = 0, rap = 0, edp = 0, sbp = 0, dbp = 0;
   for (const b of beats) {
     T += b.T; sv += b.lv.fwdSV; map += b.hemo.MAP * b.T; lap += b.hemo.LAP * b.T; mpap += b.hemo.mPAP * b.T;
-    rap += b.hemo.RAP * b.T; edp += b.lv.EDP * b.T;
+    rap += b.hemo.RAP * b.T; edp += b.lv.EDP * b.T; sbp += b.hemo.SBP; dbp += b.hemo.DBP;
   }
-  return { CO: sv / T * 60 / 1000, SV: sv / beats.length, MAP: map / T, LAP: lap / T, mPAP: mpap / T, RAP: rap / T, EDP: edp / T, HR: beats.length / T * 60 };
+  // systolic and diastolic pressure are the means of the beats' peaks and troughs, as a monitor averages them,
+  // so they belong to the same irregular beats as the mean pressure
+  return { CO: sv / T * 60 / 1000, SV: sv / beats.length, MAP: map / T, SBP: sbp / beats.length, DBP: dbp / beats.length,
+    LAP: lap / T, mPAP: mpap / T, RAP: rap / T, EDP: edp / T, HR: beats.length / T * 60 };
 }
 
 // Doppler indices from one simulated beat.

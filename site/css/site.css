@@ -747,13 +747,19 @@ td.flagged { color: var(--flag); font-weight: 600; }
 .wd-goaltext { font-size: 0.92rem; }
 .wd-step { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 10px; }
 .wd-step p { margin: 0 0 6px; }
-.wd-step .k, .wd-pred .k { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+.ward .k { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); margin: 10px 0 2px; }
+.wd-step .k, .wd-pred .k { color: var(--accent); }
 .wd-pred-r { font-size: 0.92rem; color: var(--text-muted); }
 .wd-warn { color: var(--flag); font-weight: 600; }
 .wd-goal { color: var(--trace-vol); font-weight: 600; }
+.wd-off { color: var(--text-muted); font-weight: 600; }
+.wd-signs { font-style: italic; }
 .wd-pred { margin-top: 14px; }
 .wd-pred .status { margin: 4px 0 0; }
 .wd-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; margin: 10px 0; }
+.wd-acts .give[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.wd-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--trace-vol); }
+.wd-stop p { margin: 0; flex: 1 1 260px; font-size: 0.92rem; }
 .wd-verdict.good { border-left-color: var(--trace-vol); }
 .wd-verdict.bad { border-left-color: var(--flag); }
 @media (prefers-reduced-motion: reduce) { .wd-mark { transition: none; } }

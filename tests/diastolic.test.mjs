@@ -2,12 +2,12 @@
 // every number quoted on diastolic.html, and that the shipped cohort data match the code.
 // Run with: node tests/diastolic.test.mjs
 import { simulate } from '../site/js/engine.js';
-import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, SBT, VENT, ISCHEMIA, CONSEQ, lapAf2025, PV_AREA, echo as echoOf } from '../site/js/diastcore.js';
+import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, CUT25, SBT, VENT, ISCHEMIA, CONSEQ, lapAf2025, PV_AREA, FS, V_MIN, echo as echoOf } from '../site/js/diastcore.js';
 import { readFileSync } from 'node:fs';
 import { COHORT } from '../site/js/diastdata.js';
 import { QUESTIONS } from '../site/js/diastquiz.js';
 import { consequences } from '../site/js/diastcore.js';
-import { CASES, play, direction, solved, ci } from '../site/js/diastgame.js';
+import { CASES, play, solved, ci, shown, available, outcome, teach, stressed, bedside, MAX_ACTIONS, SBP_LOW, SBP_SHOCK, RATE_OK, RATE_SET, SV_STEP, NTG } from '../site/js/diastgame.js';
 
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -223,9 +223,28 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   q('limitations: normal S/D', e[0].SD, 1.08, 0.006);
   // An acute volume load raises the simulated S/D in every grade, the opposite of the fall in systolic fraction
   // with rising LA pressure in patients (Kuecherer 1990); the page states it as a limitation.
-  { const wet = [0, 1, 2, 3, 4].map((g) => readout(solveCond(GRADES[g].params, { vol: 1000 })).echo.SD);
+  { const wetSol = [0, 1, 2, 3, 4].map((g) => solveCond(GRADES[g].params, { vol: 1000 })), wetE = wetSol.map((x) => readout(x).echo), wet = wetE.map((x) => x.SD);
     q('limitations: normal S/D after 1 L', wet[0], 1.98, 0.006);
-    check('limitations: 1 L raises S/D in every grade', wet.every((v, g) => v > e[g].SD), wet.map(f2).join(' ')); }
+    check('limitations: 1 L raises S/D in every grade', wet.every((v, g) => v > e[g].SD), wet.map(f2).join(' '));
+    // In the normal ventricle S rises and D falls while mitral E rises (in patients D follows E, Nishimura 1990)
+    q('limitations: normal S (cm/s)', e[0].S / PV_AREA, 55, 0.6); q('limitations: normal S after 1 L (cm/s)', wetE[0].S / PV_AREA, 80, 0.6);
+    q('limitations: normal D (cm/s)', e[0].D / PV_AREA, 51, 0.6); q('limitations: normal D after 1 L (cm/s)', wetE[0].D / PV_AREA, 40, 0.6);
+    check('limitations: 1 L raises mitral E in the normal ventricle while D falls', wetE[0].E > e[0].E && wetE[0].D < e[0].D);
+    // Systolic fraction: forward venous inflow before mitral valve opening over forward inflow before atrial contraction
+    const sysFr = (sol) => { const r = sol.r, R = r.rec, iMVO = R.Qmv.findIndex((v, i) => v > 0 && R.t[i] > r.tEs); let sv = 0, dv = 0;
+      for (let i = 0; i < R.t.length; i++) { const v = Math.max(0, R.Qla[i]); if (i < iMVO) sv += v; else if (R.aAct[i] <= 0.02) dv += v; } return sv / (sv + dv); };
+    const fr0 = [0, 1, 2, 3, 4].map((g) => sysFr(solveCond(GRADES[g].params))), fr1 = wetSol.map(sysFr);
+    // The cause stated on the page: the single pericardial pressure falls with ejection and rises with filling, and
+    // its swing over the beat grows after a volume load
+    const swing = (sol) => Math.max(...sol.r.rec.Ppcd) - Math.min(...sol.r.rec.Ppcd);
+    q('README: pericardial pressure swing in the normal patient (mmHg)', swing(solveCond(GRADES[0].params)), 1.5, 0.06); q('README: the same after 1 L (mmHg)', swing(wetSol[0]), 5.3, 0.06);
+    check('limitations: the pericardial pressure swing over the beat grows with 1 L in every grade, and falls from end-diastole to end-systole',
+      wetSol.every((x, g) => swing(x) > swing(solveCond(GRADES[g].params)) + 1 && x.r.rec.Ppcd[Math.round(x.r.tEs / x.r.dt)] < x.r.rec.Ppcd[0]));
+    check('limitations: 1 L raises the systolic fraction in every grade', fr1.every((v, g) => v > fr0[g]), fr0.map(f2).join(' ') + ' → ' + fr1.map(f2).join(' ')); }
+  q('limitations: grade II S/D', e[2].SD, 1.16, 0.006); q('limitations: grade III S/D', e[3].SD, 0.75, 0.006); q('limitations: grade IV S/D', e[4].SD, 0.47, 0.006);
+  check('limitations: only grade IV meets the 2025 S/D cutoff of 0.67 or less', e.map((x) => x.SD <= CUT25.SD).join() === 'false,false,false,false,true');
+  check('limitations: S/D does not separate grade II from the normal ventricle (both between 1 and 1.2)', e[0].SD > 1 && e[0].SD < 1.2 && e[2].SD > 1 && e[2].SD < 1.2);
+  check('simulator note: the D wave is reported as absent when S/D exceeds 4', /e\.SD > 4 \? 'D wave absent'/.test(readFileSync(new URL('../site/js/diastsim.js', import.meta.url), 'utf8')));
   check('pulmonary veins: grade I systolic velocity within 1 SD of 71 ± 9 cm/s (Klein 1994)', Math.abs(e[1].S / PV_AREA - 71) < 9, (e[1].S / PV_AREA).toFixed(1));
   check('pulmonary veins: atrial reversal 0.25–0.6 of the systolic wave as found', O.every((o, g) => { const { t, aAct, Qla } = solveCond(GRADES[g].params).r.rec; let Ar = 0; for (let i = 0; i < t.length; i++) if (aAct[i] > 0.02) Ar = Math.min(Ar, Qla[i]); return -Ar / o.echo.S > 0.25 && -Ar / o.echo.S < 0.6; }));
   // AF. S is measured after the early systolic reversal, and D on the beats whose D wave reaches its peak before
@@ -263,6 +282,9 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   q('limitations: shortest acceleration time', Math.min(...acc), 65, 1); q('limitations: longest acceleration time', Math.max(...acc), 112, 1);
   q('limitations: grade IV E velocity', e[4].E, 95, 0.6);
   q('limitations: shortest IVRT', Math.min(...e.map((x) => x.IVRT)), 98, 0.6); q('limitations: longest IVRT', Math.max(...e.map((x) => x.IVRT)), 188, 0.6);
+  check('limitations: IVRT shortens from grade I to grade IV as LA pressure rises, and after 1 L in every grade', [2, 3, 4].every((g) => e[g].IVRT < e[g - 1].IVRT && O[g].LAP > O[g - 1].LAP) && p.every((x, g) => x.IVRT < e[g].IVRT - 5),
+    e.map((x) => x.IVRT.toFixed(0)).join(' ') + ' → ' + p.map((x) => x.IVRT.toFixed(0)).join(' '));
+  check('limitations: atrial reversal velocity does not rise with mean LA pressure or LV end-diastolic pressure across the grades', e[4].arPeak < e[1].arPeak && e[3].arPeak < e[0].arPeak && O[4].LAP > O[1].LAP + 15 && O[4].EDP > O[1].EDP + 15);
   const v = O.map((_, g) => readout(solveCond(GRADES[g].params, { valsalva: true })));
   q('limitations: Valsalva, grade II LAP before', O[2].LAP, 15.0, 0.06); q('limitations: Valsalva, grade II LAP', v[2].LAP, 8.6, 0.06);
   check('limitations: Valsalva reclassifies grade II to grade I', e[2].grade === 2 && v[2].echo.grade === 1);
@@ -322,29 +344,159 @@ check('grade IV: wet, alveolar edema range, post-capillary PH', cq(O[4]).lungs =
 check('grade III: congested, not yet in the edema range', cq(O[3]).lungs === 1);
 check('low output flagged below CI 2.2', cq({ ...O[0], CO: 3.9 }).perf === 1 && cq({ ...O[0], CO: 3.9, MAP: 60 }).perf === 2);
 
-// Ward round: every patient can be treated to the goal, the wrong actions are wrong, and nitroglycerin
-// reproduces the fall in filling pressure measured in VMAC
+// Ward round: every patient can be treated to the goal, the wrong actions are wrong, nitroglycerin gives the
+// fall in filling pressure the page quotes, and the feedback agrees with the patient it describes
 {
   const C = Object.fromEntries(CASES.map((c) => [c.id, c])), one = (id, a) => play(C[id], [a])[1];
-  check('ward: no patient starts at the goal', CASES.every((c) => !c.goal(play(c, [])[0].o)));
+  check('ward: no patient starts at the goal or past a limit', CASES.every((c) => { const o = play(c, [])[0].o; return !c.goal(o) && !c.crossed(o, o).length; }));
   check('ward: every case has at least one action that reaches the goal in one step',
-    CASES.every((c) => c.actions.some((a) => { const s = play(c, [a.id])[1]; return s.goal && !s.harm; })));
-  check('ward: every explanation is complete', CASES.every((c) => c.actions.every((a) => { const t = play(c, [a.id])[1].why; return t.length > 60 && !/NaN|undefined/.test(t); })));
+    CASES.every((c) => available(c, c.start).some((a) => { const s = play(c, [a.id])[1]; return s.goal && !s.harm; })));
   check('ward, normal ventricle, 1 L down: fluid reaches the goal', one('dry', 'fluid').goal);
   check('ward, normal ventricle: fluid raises cardiac index and moves mean LA pressure by less than 4 mmHg',
     ci(one('dry', 'fluid').o) > ci(play(C.dry, [])[0].o) && one('dry', 'fluid').dLAP < 4, one('dry', 'fluid').dLAP.toFixed(1));
-  check('ward, normal ventricle: a diuretic and nitroglycerin both miss the goal', !one('dry', 'diuretic').goal && !one('dry', 'ntg').goal);
+  check('ward, normal ventricle: nitroglycerin lowers systolic pressure below 90 mmHg', one('dry', 'ntg').harm && shown(one('dry', 'ntg').o).sbp < SBP_LOW);
+  check('ward: the model simulates no stressed volume below 250 mL, and 40% of a liter of fluid or diuresis is stressed volume', V_MIN === 250 && FS === 0.4);
+  check('ward, normal ventricle 1 L down: no diuretic is offered, as a liter cannot be removed above the minimum stressed volume',
+    !C.dry.actions.some((a) => a.id === 'diuretic') && stressed(C.dry, C.dry.start) - FS * 1000 < V_MIN, stressed(C.dry, C.dry.start).toFixed(0));
+  check('ward: a third liter of diuresis in a row is not offered in the congested grade II patient, with the reason shown',
+    !available(C.wet, play(C.wet, ['diuretic', 'diuretic']).at(-1).cond).some((a) => a.id === 'diuretic') && /smallest stressed volume/.test(C.wet.actions.find((a) => a.id === 'diuretic').off));
+  check(`ward: rate control aims for ${RATE_SET}/min and the simulated beats average 79/min`, RATE_SET === 80 && shown(one('af', 'slow').o).hr === 79, String(shown(one('af', 'slow').o).hr));
+  check('ward: the feedback treats a change in stroke volume of less than 8% as little', SV_STEP === 0.08);
   check('ward, grade II congested: a diuretic and nitroglycerin reach the goal and fluid crosses the limit',
     one('wet', 'diuretic').goal && one('wet', 'ntg').goal && one('wet', 'fluid').harm);
-  q('ward: nitroglycerin lowers mean LA pressure in the congested grade II patient (VMAC −3.8 mmHg at 3 h)', -one('wet', 'ntg').dLAP, 4.3, 0.15);
-  check('ward, grade IV: one diuretic reaches the goal and a second crosses the limit',
+  q('ward: nitroglycerin lowers mean LA pressure in the congested grade II patient (VMAC: −3.8 mmHg, placebo −2)', -one('wet', 'ntg').dLAP, 4.2, 0.05);
+  check('ward, grade IV: one diuretic reaches the goal and a second crosses a limit',
     play(C.cold, ['diuretic'])[1].goal && play(C.cold, ['diuretic', 'diuretic'])[2].harm);
-  check('ward, grade IV: nitroglycerin then a diuretic reaches the goal without crossing the limit', solved(C.cold, ['ntg', 'diuretic']));
-  check('ward, grade IV: fluid raises mean LA pressure by more than 5 mmHg', one('cold', 'fluid').dLAP > 5, one('cold', 'fluid').dLAP.toFixed(1));
+  check('ward, grade IV: fluid raises mean LA pressure above its value at presentation, which is a limit', one('cold', 'fluid').harm && one('cold', 'fluid').dLAP > 5, one('cold', 'fluid').dLAP.toFixed(1));
+  check('ward, grade IV: a second dose of nitroglycerin lowers systolic pressure below 90 mmHg and is past a limit',
+    !solved(C.cold, ['ntg', 'ntg']) && shown(play(C.cold, ['ntg', 'ntg'])[2].o).sbp < SBP_LOW);
   check('ward, AF at 130/min in grade I: rate control and cardioversion reach the goal', one('af', 'slow').goal && one('af', 'sinus').goal);
-  check('ward, AF at 130/min in grade I: a diuretic and nitroglycerin both cross the limit', one('af', 'diuretic').harm && one('af', 'ntg').harm);
-  check('ward: solved() needs the goal and no step past the limit',
+  check('ward, AF at 130/min in grade I: a diuretic and nitroglycerin both cross a limit', one('af', 'diuretic').harm && one('af', 'ntg').harm);
+  check('ward: solved() needs the goal and no step past a limit',
     solved(C.wet, ['diuretic']) && !solved(C.wet, ['fluid', 'diuretic']) && !solved(C.wet, []));
+
+  // every sequence of up to three treatments that the card allows
+  const runs = [];
+  for (const c of CASES) {
+    const rec = (ids, cond) => { if (ids.length) runs.push([c, ids]); if (ids.length < MAX_ACTIONS) for (const a of available(c, cond)) rec([...ids, a.id], a.apply(cond)); };
+    rec([], { ...c.start });
+  }
+  check('ward: the AF patient is not solved while the ventricular rate stays at 110/min or more',
+    runs.filter(([c, ids]) => c.id === 'af' && solved(c, ids)).every(([c, ids]) => shown(play(c, ids).at(-1).o).hr < RATE_OK && ids.some((x) => x === 'slow' || x === 'sinus')));
+  check('ward: no patient is solved after a systolic pressure below 90 mmHg, a mean LA pressure above 25 mmHg or, in grade IV, one above its value at presentation',
+    runs.filter(([c, ids]) => solved(c, ids)).every(([c, ids]) => { const st = play(c, ids), top = c.id === 'cold' ? shown(st[0].o).lap : 25;
+      return st.slice(1).every((s) => shown(s.o).sbp >= SBP_LOW && shown(s.o).lap <= top); }));
+  check('ward: rate control and cardioversion are offered only in atrial fibrillation',
+    !available(C.af, {}).some((a) => a.id === 'slow' || a.id === 'sinus') && !available(C.af, { rhythm: 'af', afRate: 80 }).some((a) => a.id === 'slow'));
+  check('ward: an action that does not apply is refused', (() => { try { play(C.af, ['sinus', 'slow']); return false; } catch { return true; } })());
+  check('ward: systolic, diastolic and mean pressure in AF are from the same beats (diastolic < mean < systolic)',
+    runs.every(([c, ids]) => { const o = play(c, ids).at(-1).o; return o.DBP < o.MAP && o.MAP < o.SBP; }) && play(C.af, [])[0].o.DBP < play(C.af, [])[0].o.MAP);
+
+  // The feedback is written from the displayed numbers: each quantity it reports moved the way it says,
+  // and the mechanism agrees with the direction of stroke volume and with the present rhythm and rate.
+  const moved = (t, name, b, a, fmt = String) => t.toLowerCase().includes((a === b ? `${name} stays at ${fmt(a)}` : `${name} ${a > b ? 'rises' : 'falls'} from ${fmt(b)} to ${fmt(a)}`).toLowerCase());
+  let said = true, rest = true, cardio = true, parted = true, veno = true, rhythm = true, flowOk = true, complete = true, repeats = true, acted = true, explained = true, floor = true, signs = true, missed = true;
+  for (const [c, ids] of runs) {
+    const st = play(c, ids), s = st.at(-1), b = shown(st.at(-2).o), a = shown(s.o), t = s.why, id = ids.at(-1);
+    if (t.length < 60 || /NaN|undefined|null/.test(t)) complete = false;
+    if (id !== 'wait') {
+      if (!moved(t, 'mean LA pressure', b.lap, a.lap) || !moved(t, 'stroke volume', b.sv, a.sv)) said = false;
+      if (!(moved(t, 'cardiac index', b.ci, a.ci, (v) => v.toFixed(1)) || t.includes(`cardiac index from ${b.ci.toFixed(1)} to ${a.ci.toFixed(1)}`))) said = false;
+    }
+    // a sentence about atrial fibrillation or its rate appears only while the patient is in it at that rate
+    const m = t.match(/atrial fibrillation at (\d+)\/min/);
+    if (m && !(s.cond.rhythm === 'af' && +m[1] === a.hr)) rhythm = false;
+    if (/still atrial fibrillation/.test(t) && s.cond.rhythm !== 'af') rhythm = false;
+    if (/atrial contraction returns/.test(t) && s.cond.rhythm === 'af') rhythm = false;
+    // statements about stroke volume in the mechanism
+    const mech = s.told || '';
+    if (/costs little stroke volume|adds little to stroke volume|[Ss]troke volume (is unchanged|changes little)/.test(mech) && Math.abs(a.sv - b.sv) >= SV_STEP * b.sv) flowOk = false;
+    if (/stroke volume is unchanged/i.test(mech) && a.sv !== b.sv) flowOk = false;
+    if (/[Ss]troke volume rises|ejects a larger stroke volume|raises stroke volume/.test(mech) && a.sv <= b.sv) flowOk = false;
+    if (/lowers stroke volume|costs stroke volume|[Ss]troke volume falls|stroke volume and blood pressure (fall again|together)/.test(mech) && a.sv >= b.sv) flowOk = false;
+    if (/stroke volume does not rise/.test(mech) && a.sv > b.sv) flowOk = false;
+    if (/[Bb]lood pressure falls|the fall in blood pressure|lowers the blood pressure|the blood pressure again|blood pressure fall again|blood pressure together/.test(mech) && a.sbp >= b.sbp) flowOk = false;
+    if (/cardiac index rises with the rate alone|faster than the controlled rate/.test(mech) && !(a.hr > b.hr && (a.ci > b.ci || !/rate alone/.test(mech)))) flowOk = false;
+    if (/Cardiac index stays below the goal/.test(mech) && a.ci >= c.ciMin) flowOk = false;
+    // nitroglycerin holds blood in the veins only above the model's smallest stressed volume
+    if (id === 'ntg') { const held = (s.cond.ntgOut || 0) - (st.at(-2).cond.ntgOut || 0);
+      if (/arterioles alone/.test(mech) !== (held === 0 && !!mech)) veno = false;
+      if (/filling pressure to spare|holds blood in the veins/.test(mech) && held === 0) veno = false; }
+    // every cardioversion is explained
+    if (id === 'sinus' && !/atrial contraction returns/.test(mech)) cardio = false;
+    // in sinus rhythm the heart rate is reported whenever stroke volume and cardiac index part
+    if (id !== 'wait' && id !== 'sinus' && id !== 'slow' && s.cond.rhythm !== 'af' && a.hr !== b.hr
+      && Math.sign(a.sv - b.sv) !== Math.sign(Math.round((a.ci - b.ci) * 10)) && !moved(t, 'the heart rate', b.hr, a.hr)) parted = false;
+    if (/lowers the filling pressure|lowers filling pressure/.test(mech) && a.lap >= b.lap) flowOk = false;
+    if (/raises filling pressure|[Ff]illing pressure rises/.test(mech) && a.lap <= b.lap) flowOk = false;
+    // a mechanism sentence is printed in full once for one patient; later uses take the shorter wording
+    const printed = st.slice(1).filter((x) => x.told && x.told === x.mech).map((x) => x.mech);
+    if (new Set(printed).size !== printed.length) repeats = false;
+    // every treatment changes the patient, and a step that changes the patient much, loses the goal or
+    // crosses a limit carries a mechanism
+    if (id !== 'wait' && JSON.stringify(a) === JSON.stringify(b)) acted = false;
+    if (id !== 'wait' && !s.quiet && !s.told) explained = false;
+    // the condition carried forward is one the model simulates
+    if (st.some((x) => stressed(c, x.cond) < V_MIN - 1e-9)) floor = false;
+    // bedside findings and the reason a patient is not at the goal follow the displayed values
+    if (!/^The patient .+\.$/.test(s.signs) || /undefined|null|NaN|,,| and\./.test(s.signs)) signs = false;
+    if (/drowsy/.test(s.signs) !== (a.sbp < SBP_SHOCK)) signs = false;
+    if (/light-headed at rest/.test(s.signs) && !(a.sbp < SBP_LOW || a.ci < 1.5)) signs = false;
+    if (/lies flat without breathlessness|breathes comfortably|less breathlessness/.test(s.signs) && a.lap > c.lapMax) signs = false;
+    if (/regular pulse/.test(s.signs) && !/irregular/.test(s.signs) && s.cond.rhythm === 'af') signs = false;
+    if ((s.miss === '') !== s.goal) missed = false;
+    // a patient who is drowsy or light-headed at rest is not described walking, standing or on exertion
+    if (/drowsy|light-headed at rest/.test(s.signs) && /cross(es|ing)|on exertion|on standing|stands without|breathes comfortably/.test(s.signs)) rest = false;
+    if (/drowsy/.test(s.signs) && /palpitations/.test(s.signs)) rest = false;
+    if (/drowsy|light-headed at rest/.test(s.signs) && !/^The patient is (drowsy|light-headed at rest)/.test(s.signs)) rest = false;
+    if (/drowsy|light-headed at rest/.test(s.signs) && !s.signsShown) rest = false;
+  }
+  check(`ward: every explanation is complete (${runs.length} sequences)`, complete);
+  check('ward: each explanation reports mean LA pressure, stroke volume and cardiac index as they moved', said);
+  check('ward: no explanation names a rhythm or rate the patient does not have', rhythm);
+  check('ward: no mechanism contradicts the direction of stroke volume or blood pressure', flowOk);
+  check('ward: a mechanism is printed in full once for the same patient', repeats);
+  check('ward: every treatment changes at least one displayed value', acted);
+  check('ward: every step with a large change, a lost goal or a crossed limit carries a mechanism', explained);
+  check('ward: no condition carries a stressed volume below the minimum the model simulates', floor);
+  check('ward: nitroglycerin removes 300 mL of stressed volume in the congested patient and only the 55 mL above the minimum in the normal ventricle 1 L down',
+    NTG.venous === 300 && -one('wet', 'ntg').cond.recruit === 300 && Math.abs(-one('dry', 'ntg').cond.recruit - 55) < 0.5, String(-one('dry', 'ntg').cond.recruit));
+  check('ward: the bedside findings follow the displayed values', signs);
+  check('ward: poor perfusion at rest leads the bedside sentence, is repeated while it lasts, and is never joined to walking, standing or exertion', rest);
+  check('ward: every cardioversion carries a mechanism', cardio);
+  check('ward: the heart rate is reported whenever stroke volume and cardiac index part in sinus rhythm', parted);
+  check('ward: nitroglycerin is described as an arteriolar dilator exactly when it holds no blood in the veins', veno);
+  check('ward: stopping nitroglycerin returns each patient to the values without it, and is offered only while it runs',
+    CASES.every((c) => { const st = play(c, ['ntg', 'ntg', 'ntgoff']); return JSON.stringify(shown(st[3].o)) === JSON.stringify(shown(st[0].o))
+      && !available(c, c.start).some((x) => x.id === 'ntgoff') && available(c, st[1].cond).some((x) => x.id === 'ntgoff') && !available(c, st[3].cond).some((x) => x.id === 'ntgoff'); })
+    && JSON.stringify(shown(play(C.wet, ['diuretic', 'ntg', 'ntgoff'])[3].o)) === JSON.stringify(shown(one('wet', 'diuretic').o)));
+  check('ward, grade IV: after nitroglycerin no further dose, diuretic or fluid reaches the goal, and stopping it followed by a diuretic does',
+    runs.filter(([c, ids]) => c.id === 'cold' && ids[0] === 'ntg' && !ids.includes('ntgoff')).every(([c, ids]) => !solved(c, ids)) && solved(C.cold, ['ntg', 'ntgoff', 'diuretic']));
+  check('ward, AF: cardioversion after a diuretic and rate control leaves stroke volume unchanged at a faster rate, and the feedback says so',
+    (() => { const st = play(C.af, ['diuretic', 'slow', 'sinus']), b = shown(st[2].o), a = shown(st[3].o);
+      return a.sv === b.sv && a.hr > b.hr && a.ci > b.ci && /stroke volume does not rise and cardiac index rises with the rate alone/.test(st[3].told) && /the liter removed earlier/.test(st[3].told); })());
+  check('ward, normal ventricle: the second liter is described as nearing the plateau, with the unchanged cardiac index tied to the slower rate',
+    (() => { const st = play(C.dry, ['fluid', 'fluid']), b = shown(st[1].o), a = shown(st[2].o);
+      return a.sv > b.sv && a.ci === b.ci && a.hr < b.hr && /Cardiac index stays at 3\.0 L\/min\/m² although stroke volume rises, as the heart rate falls/.test(st[2].why)
+        && /near the plateau/.test(st[2].told) && !/has reached the plateau/.test(st[2].told + teach(C.dry)); })());
+  // closing text, congested grade II: the fall in LA pressure with nitroglycerin is the venous effect
+  { const base = { vol: 1000 }, lapOf = (x) => readout(solveCond(GRADES[2].params, { ...base, ...x })).LAP;
+    const l0 = lapOf({}), art = lapOf({ svrX: NTG.svrX, keepBaro: true }), ven = lapOf({ recruit: -NTG.venous, keepBaro: true });
+    check('ward, grade II: arteriolar dilation alone does not lower mean LA pressure, and venodilation alone lowers it by more than 4 mmHg', art > l0 - 0.5 && l0 - ven > 4, `${l0.toFixed(1)} → ${art.toFixed(1)} and ${ven.toFixed(1)}`); }
+  check('ward: the bedside findings at presentation match each story',
+    /light-headed on standing and has flat neck veins/.test(play(C.dry, [])[0].signs) && /cannot lie flat .* crackles at both lung bases/.test(play(C.wet, [])[0].signs)
+    && /breathless crossing a room .* cool hands/.test(play(C.cold, [])[0].signs) && /light-headed, and still has palpitations/.test(play(C.af, [])[0].signs));
+  check('ward: a patient who is not at the goal is told which value keeps them from it', missed);
+  check('ward, normal ventricle: a third liter overshoots mean LA pressure and is reported as not at the goal, with distended neck veins',
+    (() => { const s = play(C.dry, ['fluid', 'fluid', 'fluid']).at(-1); return outcome(s) === 'off' && /mean LA pressure is above 12 mmHg/i.test(s.miss) && !/cardiac index/.test(s.miss) && /distended neck veins/.test(s.signs); })());
+  check('ward: the third liter of fluid in the normal ventricle and the second in fast AF are explained',
+    !!play(C.dry, ['fluid', 'fluid', 'fluid']).at(-1).told && !!play(C.af, ['fluid', 'fluid']).at(-1).told);
+  check('ward: goal and limits are judged on the displayed values',
+    solved(C.dry, ['fluid', 'fluid']) && shown(play(C.dry, ['fluid', 'fluid'])[2].o).lap === 12);
+  check('ward, grade IV: at the goal the patient is still above the congestion threshold and below the low-flow threshold',
+    (() => { const a = shown(one('cold', 'diuretic').o); return a.lap > CONSEQ.wet && a.ci < CONSEQ.ci; })());
+  check('ward: every closing text is complete', CASES.every((c) => { const t = teach(c); return t.length > 200 && !/NaN|undefined|null/.test(t); }));
+  check('ward: goal and limit sentences are complete', CASES.every((c) => /or more/.test(c.goalText) && /^Systolic blood pressure below 90 mmHg, cardiac index below 1\.5 L\/min\/m², or /.test(c.limitText)));
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall diastolic checks passed');

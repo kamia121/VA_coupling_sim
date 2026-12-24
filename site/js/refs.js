@@ -1,5 +1,5 @@
 // Bibliography. Every entry was checked against its PubMed record (PMID, title, authors,
-// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983, reddy1978, vmac2002 and mitchell2019 on 2026-12-24). Page text cites entries by key.
+// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983, reddy1978, vmac2002, mitchell2019 and stevenson1989 on 2026-12-24; the PubMed record of stevenson1989 gives no DOI). Page text cites entries by key.
 export const REFS = [
  {
   "key": "suga1973",
@@ -2077,6 +2077,17 @@ export const REFS = [
   "doi": "10.1161/01.cir.82.4.1127"
  },
  {
+  "key": "nishimura1990",
+  "authors": "Nishimura RA, Abel MD, Hatle LK, Tajik AJ",
+  "title": "Relation of pulmonary vein to mitral flow velocities by transesophageal Doppler echocardiography. Effect of different loading conditions",
+  "journal": "Circulation",
+  "year": 1990,
+  "volume": "81",
+  "pages": "1488-97",
+  "pmid": "2110034",
+  "doi": "10.1161/01.cir.81.5.1488"
+ },
+ {
   "key": "vmac2002",
   "authors": "Publication Committee for the VMAC Investigators",
   "title": "Intravenous nesiritide vs nitroglycerin for treatment of decompensated congestive heart failure: a randomized controlled trial",
@@ -2097,6 +2108,16 @@ export const REFS = [
   "pages": "1-64",
   "pmid": "30282592",
   "doi": "10.1016/j.echo.2018.06.004"
+ },
+ {
+  "key": "stevenson1989",
+  "authors": "Stevenson LW, Perloff JK",
+  "title": "The limited reliability of physical signs for estimating hemodynamics in chronic heart failure",
+  "journal": "JAMA",
+  "year": 1989,
+  "volume": "261",
+  "pages": "884-8",
+  "pmid": "2913385"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));
