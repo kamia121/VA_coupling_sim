@@ -483,22 +483,84 @@ export const _test = { LVOT_D, TAPSE_K };
 // Schematic apical views with the cursor placement for each measurement.
 export function drawViews() {
   document.querySelectorAll('[data-view]').forEach((el) => {
-    const k = el.dataset.view;
-    const hi = (name) => (name === 'rv' && (k === 'rv' || k === 'tap') ? 'stroke:var(--mon-current);stroke-width:2.5' : 'stroke:#6E736B;stroke-width:1.5');
+    const k = el.dataset.view, five = k === 'lvot', tr = k === 'tr';
+    const id = 'apical-' + k;   // each station needs its own paint servers
+    const description = {
+      lvot: 'Pulsed-wave sample volume in the LVOT just proximal to the aortic valve.',
+      tr: 'Continuous-wave Doppler along the regurgitant jet into the right atrium.',
+      tap: 'M-mode through the lateral tricuspid annulus.',
+      rv: 'Right ventricular cavity highlighted.',
+    }[k];
+    // The lateral hinge is (77,124), the TR orifice (99,124) and the LVOT axis x = 132.
+    const beam = (x, y) => `<line x1="132" y1="14" x2="${x}" y2="${y}" class="vc"/>`;
     const cursor = {
-      lvot: '<line x1="80" y1="8" x2="83" y2="96" class="vc"/><rect x="78" y="92" width="10" height="5" class="vg"/>',
-      tr: '<line x1="80" y1="8" x2="52" y2="112" class="vc"/>',
-      tap: '<line x1="80" y1="8" x2="36" y2="100" class="vc"/><circle cx="37" cy="99" r="3.5" class="vg"/>',
+      lvot: `${beam(132, 124)}<path d="M126 121 H138 M126 127 H138" stroke="#FFD175" stroke-width="2.5"/>`,
+      tr: beam(78, 194),
+      tap: `${beam(48, 182)}<circle cx="77" cy="124" r="5" fill="#FFD175" stroke="#40321A" stroke-width="1.5"/>`,
       rv: '',
     }[k];
-    el.innerHTML = `<svg viewBox="0 0 160 150" role="img" aria-label="Apical ${k === 'lvot' ? 'five' : 'four'}-chamber schematic">
-      <path d="M80,6 L8,138 Q80,158 152,138 Z" style="fill:#161A17;stroke:#2B312C"/>
-      <ellipse cx="57" cy="62" rx="19" ry="36" style="fill:none;${hi('rv')}"/>
-      <ellipse cx="101" cy="60" rx="22" ry="40" style="fill:none;${hi('lv')}"/>
-      <ellipse cx="55" cy="120" rx="19" ry="15" style="fill:none;${hi('ra')}"/>
-      <ellipse cx="103" cy="120" rx="20" ry="15" style="fill:none;${hi('la')}"/>
-      ${k === 'lvot' ? '<path d="M78,100 Q80,118 82,135" style="fill:none;stroke:#6E736B;stroke-width:6;opacity:.6"/>' : ''}
-      <text x="57" y="66" class="vt">RV</text><text x="101" y="64" class="vt">LV</text><text x="55" y="124" class="vt">RA</text><text x="103" y="124" class="vt">LA</text>
-      <path d="M72,2 h16 l-3,7 h-10 z" style="fill:#8E9389"/>${cursor}</svg>`;
+    const wall = `M134 25 C152 34 186 70 190 105 Q192 120 187 133
+      C209 157 188 196 156 195 Q137 195 121 183 C91 203 52 181 54 154
+      Q54 137 69 123 C70 89 101 54 116 36 Q126 26 134 25Z`;
+    const rv = 'M77 124 C77 104 82 94 90 83 Q91 90 96 85 Q94 76 98 72 L102 73 Q106 60 115 53 C117 70 112 103 116 124';
+    const lv = 'M126 134 C123 111 122 75 126 51 C132 17 165 56 176 93 Q184 117 179 134';
+    // In the anterior tilt, the LV opens directly into the root between the septum and anterior mitral leaflet.
+    const root = 'M144 134 C142 117 144 102 150 91 Q141 105 141 134 Q149 145 142 155 L143 182 L121 182 L122 155 Q115 145 123 134 L126 134';
+    const grain = Array.from({ length: 44 }, (_, j) =>
+      `<circle cx="${(rand(j + 1) * 24).toFixed(1)}" cy="${(rand(j + 50) * 24).toFixed(1)}" r="${j % 2 ? '.6' : '.9'}"/>`).join('');
+    el.innerHTML = `<svg viewBox="0 0 280 224" role="img" stroke-linecap="round" stroke-linejoin="round"
+      aria-label="Apical ${five ? 'five' : 'four'}-chamber view. ${description} The probe is at the apical impulse. The index marker is at the 4 to 5 o’clock position, toward the patient’s left and the bed.">
+      <defs>
+        <radialGradient id="${id}-fan" cy=".26" r=".8">
+          <stop stop-color="#33434D"/><stop offset="1" stop-color="#172329"/>
+        </radialGradient>
+        <linearGradient id="${id}-wall" x2=".65" y2="1">
+          <stop stop-color="#718792"/><stop offset=".5" stop-color="#B3C2C6"/><stop offset="1" stop-color="#617582"/>
+        </linearGradient>
+        <pattern id="${id}-grain" width="24" height="24" patternUnits="userSpaceOnUse" fill="#F0F7FA">${grain}</pattern>
+      </defs>
+      <path d="M132 14 L2 159 A195 195 0 0 0 262 159Z" fill="url(#${id}-fan)" stroke="#405059"/>
+      <path d="M111 40 L107 36 M89 65 L85 61 M67 90 L63 86 M44 115 L40 111 M22 140 L18 136
+        M153 40 L157 36 M175 65 L179 61 M197 90 L201 86 M220 115 L224 111 M242 140 L246 136" stroke="#87999F"/>
+      <path d="${wall}" fill="url(#${id}-wall)" stroke="#CEDADC" stroke-width="1.5"/>
+      <path d="${wall}" fill="url(#${id}-grain)" opacity=".26"/>
+      <g fill="#101B23" stroke="#D1DFE2" stroke-width="1.2">
+        <path d="M77 124 C61 135 53 157 70 175 C86 193 116 190 118 172 L116 124"/>
+        <path d="M179 134 C195 149 189 185 162 189 ${five ? 'Q145 191 146 169 L147 134' : 'C141 192 123 183 123 166 L126 134'}"/>
+        <path d="${rv}" ${k === 'rv' ? 'fill="#246596" stroke="var(--mon-current)" stroke-width="2.4"' : ''}/>
+        <path d="${lv} ${five ? root : ''}"/>
+      </g>
+      <g fill="#90A5AD" stroke="#C5D4D9" stroke-width=".8">
+        <path d="M170 75 Q177 98 164 96 Q162 105 178 110 L178 96Z"/>
+        <path d="M124 76 Q131 89 128 94 Q123 100 125 108Z"/>
+      </g>
+      <g fill="#90A4AE" stroke="#F2F4EA" stroke-width="1.5">
+        <path d="${tr ? 'M77 124 Q89 116 97 124 Q86 121 77 124 M101 124 Q110 117 116 124 Q108 121 101 124'
+          : five ? 'M77 124 Q86 115 99 123 Q108 118 116 124' : 'M77 124 Q84 109 87 110 Q85 119 77 124 M116 124 Q105 119 104 107 Q113 115 116 124'}"/>
+        <path d="${five ? 'M144 134 Q153 125 165 133 Q174 128 179 134 M123 134 Q127 141 124 149 M141 134 Q137 141 140 149'
+          : tr ? 'M126 134 Q137 124 157 133 Q170 127 179 134' : 'M126 134 Q137 114 142 111 Q142 123 126 134 M179 134 Q168 122 165 115 Q165 128 179 134'}"/>
+      </g>
+      ${tr ? '<path d="M99 121 Q102 136 96 149 L89 172 L86 157 L79 167 L86 140Z" fill="var(--mon-current)" opacity=".7"/>' : ''}
+      <g class="vt">
+        <text x="${tr ? 93 : k === 'tap' ? 103 : 99}" y="${tr ? 109 : 105}">RV</text><text x="148" y="83">LV</text>
+        <text x="${tr ? 104 : 91}" y="164">RA</text><text x="${five ? 165 : 155}" y="165">LA</text>
+        ${five ? '<text x="132" y="170">Ao</text>' : ''}
+      </g>
+      <path d="M120 2 H144 L140 12 Q132 16 124 12Z" fill="#C8D1D2"/>
+      <path d="M123 10 Q132 13 141 10" fill="none" stroke="#526471" stroke-width="2"/>
+      ${cursor}
+
+      <g transform="translate(199 5)">
+        <path d="M27 3 Q28 10 21 11 C4 14 3 17 2 40 L10 42 L13 33 Q17 46 13 63 H57 Q53 46 57 33 L60 42 L68 40
+          C67 17 66 14 49 11 Q42 10 43 3" fill="#695B53" stroke="#CCA88D" stroke-width="1.2"/>
+        <path d="M11 20 Q22 16 33 21 M37 21 Q47 16 59 20 M35 24 V40 M17 40 Q24 44 32 41 M38 41 Q46 44 53 40"
+          fill="none" stroke="#B89B86"/>
+        <g fill="#E6C1A7"><circle cx="23" cy="36" r="2"/><circle cx="47" cy="36" r="2"/></g>
+        <path d="M36 62 Q30 72 21 69" fill="none" stroke="#84969D" stroke-width="2"/>
+        <path d="M48 42 L55 49 L42 64 Q39 67 35 63 Q31 59 34 56Z" fill="#DBE5E6" stroke="#26343B"/>
+        <path d="M48 42 L55 49" stroke="#FFD175" stroke-width="3"/>
+        <circle cx="55" cy="49" r="2.5" fill="#FFD175" stroke="#513D19"/>
+        <path class="probe-arrow" d="M59 53 L71 65 M64 65 L71 65 L71 58" fill="none" stroke="#FFD175" stroke-width="2"/>
+      </g></svg>`;
   });
 }
