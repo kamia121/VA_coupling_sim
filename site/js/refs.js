@@ -1,5 +1,5 @@
 // Bibliography. Every entry was checked against its PubMed record (PMID, title, authors,
-// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28). Page text cites entries by key.
+// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999 and melin2026 on 2026-12-24). Page text cites entries by key.
 export const REFS = [
  {
   "key": "suga1973",
@@ -1241,6 +1241,50 @@ export const REFS = [
   "doi": "10.1016/j.echo.2016.01.011"
  },
  {
+  "key": "nagueh2025",
+  "authors": "Nagueh SF, Sanborn DY, Oh JK, et al.",
+  "title": "Recommendations for the Evaluation of Left Ventricular Diastolic Function by Echocardiography and for Heart Failure With Preserved Ejection Fraction Diagnosis: An Update From the American Society of Echocardiography",
+  "journal": "J Am Soc Echocardiogr",
+  "year": 2025,
+  "volume": "38",
+  "pages": "537-569",
+  "pmid": "40617625",
+  "doi": "10.1016/j.echo.2025.03.011"
+ },
+ {
+  "key": "taraldsen2024",
+  "authors": "Taraldsen IA, Mogelvang R, Grund FF, et al.",
+  "title": "Increased preload and echocardiographic assessment of diastolic function",
+  "journal": "Echocardiography",
+  "year": 2024,
+  "volume": "41",
+  "pages": "e15917",
+  "pmid": "39225615",
+  "doi": "10.1111/echo.15917"
+ },
+ {
+  "key": "pathan2017",
+  "authors": "Pathan F, D'Elia N, Nolan MT, et al.",
+  "title": "Normal Ranges of Left Atrial Strain by Speckle-Tracking Echocardiography: A Systematic Review and Meta-Analysis",
+  "journal": "J Am Soc Echocardiogr",
+  "year": 2017,
+  "volume": "30",
+  "pages": "59-70",
+  "pmid": "28341032",
+  "doi": "10.1016/j.echo.2016.09.007"
+ },
+ {
+  "key": "rivasgotz2003",
+  "authors": "Rivas-Gotz C, Khoury DS, Manolios M, et al.",
+  "title": "Time interval between onset of mitral inflow and onset of early diastolic velocity by tissue Doppler: a novel index of left ventricular relaxation: experimental studies and clinical application",
+  "journal": "J Am Coll Cardiol",
+  "year": 2003,
+  "volume": "42",
+  "pages": "1463-70",
+  "pmid": "14563593",
+  "doi": "10.1016/s0735-1097(03)01034-9"
+ },
+ {
   "key": "nishimura1997",
   "authors": "Nishimura RA, Tajik AJ",
   "title": "Evaluation of diastolic filling of left ventricle in health and disease: Doppler echocardiography is the clinician's Rosetta Stone",
@@ -1921,6 +1965,39 @@ export const REFS = [
   "pages": "1590-7",
   "pmid": "12742302",
   "doi": "10.1016/s0735-1097(03)00260-2"
+ },
+ {
+  "key": "cigarroa1989",
+  "authors": "Cigarroa RG, Lange RA, Williams RH, et al.",
+  "title": "Underestimation of cardiac output by thermodilution in patients with tricuspid regurgitation",
+  "journal": "Am J Med",
+  "year": 1989,
+  "volume": "86",
+  "pages": "417-20",
+  "pmid": "2648822",
+  "doi": "10.1016/0002-9343(89)90339-2"
+ },
+ {
+  "key": "hoeper1999",
+  "authors": "Hoeper MM, Maier R, Tongers J, et al.",
+  "title": "Determination of cardiac output by the Fick method, thermodilution, and acetylene rebreathing in pulmonary hypertension",
+  "journal": "Am J Respir Crit Care Med",
+  "year": 1999,
+  "volume": "160",
+  "pages": "535-41",
+  "pmid": "10430725",
+  "doi": "10.1164/ajrccm.160.2.9811062"
+ },
+ {
+  "key": "melin2026",
+  "authors": "Melin M, Löfman IH, Matan D, et al.",
+  "title": "Agreement of thermodilution and direct Fick methods for cardiac output across varying haemodynamic conditions",
+  "journal": "ESC Heart Fail",
+  "year": 2026,
+  "volume": "13",
+  "pages": "xvaf001",
+  "pmid": "41711698",
+  "doi": "10.1093/eschf/xvaf001"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));

@@ -87,6 +87,14 @@ export const NORMAL = Object.freeze({
   avArea: 0, mrEroa: 0, trEroa: 0, arEroa: 0,
   // Effective mitral inflow orifice (cm²) for the Bernoulli term in diastole; 0 = resistance only
   mvArea: 0,
+  // Inertance of the mitral inflow column, mmHg·s²/mL (0 = off, inflow quasi-static as above). With it,
+  // mitral flow becomes a state: L·dQ/dt = Pla − Plv − R·Q − Q²/(2500·A²), so flow lags the transmitral
+  // gradient instead of following it instantly. Early filling then accelerates while the gradient is
+  // positive and continues after the gradient reverses, which is what decelerates the E wave and sets the
+  // deceleration time from chamber stiffness and inertance rather than from the gradient alone
+  // (the inertance–compliance oscillator of Thomas 1992 and the DT–stiffness relation of Little 1995).
+  // ρ·l/A for a 5 cm column through a 4 cm² orifice is about 1e-3 mmHg·s²/mL.
+  mvInert: 0,
   // LA contraction limits (0 = off, the linear time-varying elastance above). laPiso: length–tension
   // plateau, the developed (isovolumic) pressure toward which atrial contraction saturates as the atrium
   // is stretched, mmHg. laKej: force–velocity limit, an internal resistance laKej × developed pressure
@@ -228,7 +236,7 @@ function solveSeptum(Vlv, Vrv, e, p, x0, lvEes = p.lvEes, rvEes = p.rvEes) {
   return x;
 }
 
-// state = [Vlv, Vsa, Vsv, Vrv, Vpa, Vpv, Vra, Vla]; arterial and venous compartments hold
+// state = [Vlv, Vsa, Vsv, Vrv, Vpa, Vpv, Vra, Vla, Qmv]; arterial and venous compartments hold
 // stressed volume; ventricles and atria hold total volume (their V0 is unstressed).
 // `ctx.spt` carries the last septal volume as the Newton starting point. `ctx.w` is the share of e
 // that is still the previous beat's relaxation tail; that share keeps the previous beat's Ees
@@ -279,7 +287,17 @@ function pressures(s, e, ea, p, ctx) {
   } else Pla = Ela * (VlaE - p.laV0) + Pth;
   const Qao = valveFlow(Plv - Psa, p.zcAo, seriesArea(p.avArea, lvotArea(s[0], e, p)));   // aortic valve + Zc (+ stenotic or dynamic LVOT orifice)
   const Qar = leak(Psa - Plv, p.arEroa);                 // aortic regurgitation
-  const Qmv = valveFlow(Pla - Plv, p.rMv + Rint, p.mvArea);   // mitral inflow (+ Bernoulli orifice when mvArea > 0)
+  // Mitral inflow (+ Bernoulli orifice when mvArea > 0). With inertance the flow is the state s[8] and its
+  // derivative is returned for integration; the valve is a diode, so a closed valve (Q at 0 with the
+  // gradient still adverse) stays shut and reopens as soon as the atrium is the higher pressure.
+  let Qmv, dQmv = 0;
+  if (p.mvInert > 0) {
+    const Q = Math.max(0, s[8]);
+    const drop = (p.rMv + Rint) * Q + (p.mvArea > 0 ? Q * Q / (2500 * p.mvArea * p.mvArea) : 0);
+    dQmv = (Pla - Plv - drop) / p.mvInert;
+    if (s[8] <= 0) dQmv = Math.max(0, (Pla - Plv) / p.mvInert) - Math.min(0, s[8]) / 0.005;
+    Qmv = Q;
+  } else Qmv = valveFlow(Pla - Plv, p.rMv + Rint, p.mvArea);
   if (Rint > 0) Pla -= Rint * Qmv;                       // LA chamber pressure while the atrium empties
   const Qmr = leak(Plv - Pla, p.mrEroa);                 // mitral regurgitation
   const Qpv = valveFlow(Prv - Ppa, p.zcPa, 0);           // pulmonic valve + Zc
@@ -292,7 +310,7 @@ function pressures(s, e, ea, p, ctx) {
   const Qra = (Psv - Pra) / p.rSvRa;                     // venae cavae → RA (can reverse during atrial systole)
   const rPv = p.rPvLa * (1 + (p.pvSleeve || 0) * ea);   // venoatrial junction, narrowed by atrial contraction
   const Qla = (Ppv - Pla) / rPv;                         // pulmonary veins → LA
-  return { Plv, Prv, Psa, Psv, Ppa, Ppv, Pra, Pla, Ppcd, Ppl: ppl, Palv, Vspt, Qao, Qar, Qmv, Qmr, Qpv, Qtv, Qtr, Qsys, Qpul, Qra, Qla };
+  return { Plv, Prv, Psa, Psv, Ppa, Ppv, Pra, Pla, Ppcd, Ppl: ppl, Palv, Vspt, Qao, Qar, Qmv, dQmv, Qmr, Qpv, Qtv, Qtr, Qsys, Qpul, Qra, Qla };
 }
 
 function deriv(s, e, ea, p, ctx, out) {
@@ -305,6 +323,7 @@ function deriv(s, e, ea, p, ctx, out) {
   out[5] = q.Qpul - q.Qla;
   out[6] = q.Qra + q.Qtr - q.Qtv;
   out[7] = q.Qla + q.Qmr - q.Qmv;
+  out[8] = q.dQmv;            // 0 unless mvInert > 0, when mitral flow is a state of its own
   return out;
 }
 
@@ -315,7 +334,7 @@ function stressed(s, p) {
 
 function initialState(p) {
   // rough distribution of the stressed volume; the loop converges from here
-  const s = [p.lvV0 + 100, 150, 0, p.rvV0 + 110, 60, 0, p.raV0 + 30, p.laV0 + 40];
+  const s = [p.lvV0 + 100, 150, 0, p.rvV0 + 110, 60, 0, p.raV0 + 30, p.laV0 + 40, 0];
   const rest = p.vStressed - stressed(s, p);
   s[2] = rest * 0.8; s[5] = rest * 0.2;
   return s;
@@ -330,8 +349,8 @@ function simulateBeat(s0, p, act, T, dt, record, ctx) {
   const n = Math.round(T / dt);
   let s = s0.slice();
   const rec = record ? Object.fromEntries(REC_KEYS.map((k) => [k, []])) : null;
-  const k1 = new Float64Array(8), k2 = new Float64Array(8), k3 = new Float64Array(8), k4 = new Float64Array(8), y = new Float64Array(8);
-  const add = (a, k, h) => { for (let j = 0; j < 8; j++) y[j] = a[j] + h * k[j]; return y; };
+  const k1 = new Float64Array(9), k2 = new Float64Array(9), k3 = new Float64Array(9), k4 = new Float64Array(9), y = new Float64Array(9);
+  const add = (a, k, h) => { for (let j = 0; j < 9; j++) y[j] = a[j] + h * k[j]; return y; };
   const acc = { map: 0, corL: 0, corR: 0, lvEDV: -Infinity, lvESV: Infinity, rvEDV: -Infinity, rvESV: Infinity,
     swL: 0, swR: 0, pesL: 0, pesR: 0 };
   const iEs = Math.round(act.tPeak / dt);
@@ -376,7 +395,7 @@ function simulateBeat(s0, p, act, T, dt, record, ctx) {
     deriv(add(s, k2, dt / 2), e2, a2, p, ctx, k3);
     ctx.w = w3; breath(t + dt);
     deriv(add(s, k3, dt), e3, a3, p, ctx, k4);
-    for (let j = 0; j < 8; j++) s[j] += (dt / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]);
+    for (let j = 0; j < 9; j++) s[j] += (dt / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]);
   }
   acc.map /= n; acc.corL /= n; acc.corR /= n;
   acc.pvaL = Math.abs(acc.swL) + 0.5 * acc.pesL * Math.max(0, acc.lvESV - p.lvV0);
@@ -528,7 +547,7 @@ export function simulate(params, opt = {}) {
   // included), for beat-by-beat sequences run with maxBeats 0 from a converged state.
   const sl = opt.slow ? (opt.holdSlow ? { ...opt.slow } : { ...opt.slow, ischL: 1, ischR: 1 }) : initialSlow();
   let q = effective(p, sl);
-  let s = opt.state && opt.state.length === 8 ? opt.state.slice() : initialState(q);
+  let s = opt.state && opt.state.length >= 8 ? [...opt.state.slice(0, 8), opt.state[8] ?? 0] : initialState(q);
   // opt.prev: the result for the beat before, in irregular sequences run beat by beat. Its length sets how
   // far its relaxation tail has decayed (opt.prevT gives the length alone), and its ventricular volumes
   // at the QRS and its Ees stay with that tail in the first beat; see pressures(). The length is the one

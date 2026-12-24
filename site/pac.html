@@ -89,6 +89,55 @@
   <h2 id="measured">What is measured</h2>
   <p>A standard study records the right atrial pressure (RAP), the RV pressure as the catheter passes through, the pulmonary artery systolic, diastolic, and mean pressures (PASP, PADP, and mPAP), the pulmonary artery wedge pressure (PAWP) as a surrogate for left atrial pressure, and the cardiac output by thermodilution or the direct Fick method. Stroke volume is cardiac output divided by heart rate. All pressures are read at end-expiration with the transducer zeroed at the level of the left atrium.</p>
 
+  <section class="panel" id="cardiac-output">
+    <h2>Measuring cardiac output</h2>
+    <p>Thermodilution and the Fick method both derive flow from a quantity that the blood carries. In thermodilution, a bolus of cold fluid is injected into the right atrium, and a thermistor in the pulmonary artery records the transient fall in blood temperature. The Fick method divides oxygen consumption (VO₂) by the difference between arterial and mixed venous oxygen content. PVR, PA compliance and Ea each contain cardiac output or stroke volume, so an error in measured flow carries into all of them.</p>
+
+    <h3>Thermodilution</h3>
+    <div class="eq">CO = V (T<sub>b</sub> − T<sub>i</sub>) K / ∫ΔT dt</div>
+    <p>In the Stewart–Hamilton relation, V is the injectate volume, T<sub>b</sub> the blood temperature, T<sub>i</sub> the injectate temperature, K a constant for the density and specific heat of injectate and blood, and ΔT the fall in PA temperature. Cardiac output is inversely proportional to the area under the temperature curve. The computer takes V from its settings, so any loss of cold indicator or of recorded area raises the reported output.</p>
+    <div class="seg" id="co-err" role="group" aria-label="Sources of thermodilution error"></div>
+    <div id="co-tr-wrap" hidden><p class="status">Effect of tricuspid regurgitation on the area of the curve</p><div class="seg" id="co-tr" role="group" aria-label="Effect of tricuspid regurgitation"></div></div>
+    <div class="two-col" style="align-items: start">
+      <figure class="monitor">
+        <canvas id="co-scr" aria-label="Thermodilution curves of three injections"></canvas>
+        <figcaption class="status">Three injections. The shaded area is the integrated part of the first curve. K is 1.08, blood is at 37 °C, iced injectate at 2 °C, and integration ends at 22 s without extrapolation of the tail. These are settings of the model.</figcaption>
+      </figure>
+      <div>
+        <div class="tiles" id="co-td" aria-live="polite"></div>
+        <div class="btn-row"><button type="button" class="btn" id="co-again">Repeat the three injections</button></div>
+        <div id="co-why" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <h3>Fick method</h3>
+    <div class="eq">CO = VO₂ / ((CaO₂ − CvO₂) × 10)</div>
+    <p>VO₂ is in mL/min and oxygen content in mL/dL. Arterial content is CaO₂ = 1.34 × Hb × SaO₂ + 0.003 × PaO₂, and mixed venous content (CvO₂) is calculated in the same way from the saturation and PO₂ of blood drawn from the pulmonary artery. The direct Fick method measures VO₂. When VO₂ is assumed instead, cardiac output is wrong by the same proportion as VO₂, and PVR by the reciprocal of that proportion.</p>
+    <div class="seg" id="co-vo2" role="group" aria-label="Source of oxygen consumption"></div>
+    <div class="two-col">
+      <div>
+        <div class="num-grid">
+          <label class="num-in" for="co-hb">Hemoglobin (g/dL)<input type="number" id="co-hb" min="4" max="20" step="0.5" inputmode="decimal"></label>
+          <label class="num-in" for="co-sao2">SaO₂ (%)<input type="number" id="co-sao2" min="70" max="100" step="1" inputmode="decimal"></label>
+          <label class="num-in" for="co-pao2">PaO₂ (mmHg)<input type="number" id="co-pao2" min="40" max="500" step="5" inputmode="decimal"></label>
+          <label class="num-in" for="co-pvo2">Mixed venous PO₂ (mmHg)<input type="number" id="co-pvo2" min="20" max="60" step="1" inputmode="decimal"></label>
+          <label class="num-in" for="co-demand">Patient's O₂ demand (mL/min)<input type="number" id="co-demand" min="100" max="450" step="10" inputmode="decimal"></label>
+          <label class="num-in" for="co-bsa">Body surface area (m²)<input type="number" id="co-bsa" min="1.2" max="2.8" step="0.1" inputmode="decimal"></label>
+          <label class="num-in" for="co-vo2i">Assumed VO₂ (mL/min/m²)<input type="number" id="co-vo2i" min="70" max="200" step="5" inputmode="decimal"></label>
+        </div>
+        <p class="status">All seven values are inputs. The assumed VO₂ of 125 mL/min/m² is a default of this model. The patient's VO₂ and mixed venous saturation are calculated from these inputs and the true cardiac output with the oxygen transport relations of the <a href="shock.html">Shock lab</a>, in which consumption falls below demand when delivery is low.</p>
+      </div>
+      <div id="co-fick" aria-live="polite"></div>
+    </div>
+
+    <h3>Comparison of methods</h3>
+    <div id="co-compare" aria-live="polite"></div>
+    <div class="grid cols-2 pac-notes">
+      <div class="card"><h3>Agreement with the Fick method in patients</h3><p>In 852 right heart catheterizations, thermodilution and direct Fick cardiac output correlated with r = 0.78, and the bias depended on flow. Thermodilution was higher by 0.1 L/min in low-flow states and lower by 0.48 L/min at normal or high flow. PVR derived from thermodilution still identified an elevated Fick PVR at thresholds of 2 and 5 WU (area under the receiver operating characteristic curve 0.97) <cite data-ref="melin2026"></cite>. In 35 patients with pulmonary hypertension and 105 paired measurements, the mean difference between thermodilution and Fick was +0.01 L/min with 95% limits of agreement of ±1.1 L/min, and low cardiac output did not affect agreement <cite data-ref="hoeper1999"></cite>.</p></div>
+      <div class="card"><h3>Tricuspid regurgitation</h3><p>The published findings differ. In 17 patients with tricuspid regurgitation, cardiac output was 4.22 ± 1.45 L/min by thermodilution and 4.99 ± 1.67 L/min by the Fick or indocyanine green method (p &lt; 0.001). In 13 patients without regurgitation, the values were 4.95 ± 1.19 and 4.90 ± 1.11 L/min, with no significant difference <cite data-ref="cigarroa1989"></cite>. Severe tricuspid regurgitation did not affect agreement with the Fick method in the pulmonary hypertension series <cite data-ref="hoeper1999"></cite>, and agreement did not vary with regurgitation severity in the larger cohort <cite data-ref="melin2026"></cite>.</p></div>
+    </div>
+  </section>
+
   <h2 id="load">Describing the pulmonary load</h2>
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Index</th><th>Calculation</th><th>What it describes</th></tr></thead>
@@ -139,10 +188,13 @@
 <script type="module">
   import { initLayout } from './js/layout.js';
   import { initPacCalc } from './js/calc.js';
-  import { initPacSim } from './js/pacsim.js';
+  import { initPacSim, onBeat, _pac } from './js/pacsim.js';
+  import { initPacCo } from './js/pacco.js';
+  import { presetById } from './js/presets.js';
   initLayout();
   initPacCalc();
   initPacSim();
+  initPacCo(() => ({ preset: presetById(_pac.st.preset).label, R: _pac.R }), onBeat);
 </script>
 </body>
 </html>

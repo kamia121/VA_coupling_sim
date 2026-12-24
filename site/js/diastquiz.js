@@ -18,7 +18,7 @@ const lungs = (o) => consequences(o).items[0].text;
 export const QUESTIONS = [
   {
     id: 'pseudo', topic: 'Echo', setup: { g: 2 },
-    prompt: 'The mitral inflow shows E/A 1.4 with a deceleration time of 173 ms, which looks normal. Which finding shows that the LA pressure is raised?',
+    prompt: 'The mitral inflow shows E/A 1.6 with a deceleration time of 168 ms, which looks normal. Which finding shows that the LA pressure is raised?',
     choices: [['ea', 'The E/A ratio itself'], ['dt', 'The deceleration time'], ['sup', 'A low e′ with a high E/e′ and an enlarged LA']],
     run() {
       const o = state(2), e = o.echo;
@@ -43,7 +43,7 @@ export const QUESTIONS = [
     run() {
       const a = state(2), b = state(2, { vol: -1500 }), ea = b.echo.EA;
       return { key: ea <= CUT.EA_low ? 'low' : ea < CUT.EA_high ? 'same' : 'high',
-        explain: `Mean LA pressure falls from ${f0(a.LAP)} to ${f0(b.LAP)} mmHg and E/A from ${f2(a.echo.EA)} to ${f2(ea)}. Without the raised filling pressure that had restored the early gradient, the slow relaxation of the ventricle again determines the mitral pattern. Lateral e′, a relatively preload-independent surrogate of relaxation, changes from ${f1(a.echo.ep)} to ${f1(b.echo.ep)} cm/s.` };
+        explain: `Mean LA pressure falls from ${f0(a.LAP)} to ${f0(b.LAP)} mmHg and E/A from ${f2(a.echo.EA)} to ${f2(ea)}. ${ea <= CUT.EA_low ? 'Without the raised filling pressure that had restored the early gradient, the slow relaxation of the ventricle again determines the mitral pattern.' : `E/A moves toward the impaired relaxation pattern but stays above the ${CUT.EA_low} cutoff${b.echo.grade === 1 ? ', and with a low e′ the 2016 algorithm classifies the pattern as grade I' : ''}.`} Lateral e′, a relatively preload-independent surrogate of relaxation, changes from ${f1(a.echo.ep)} to ${f1(b.echo.ep)} cm/s.` };
     },
   },
   {
@@ -59,7 +59,7 @@ export const QUESTIONS = [
   },
   {
     id: 'fluid3', topic: 'Fluid', setup: { g: 3, vol: 500 },
-    prompt: 'A grade III patient with a mean LA pressure of 21 mmHg receives 500 mL of fluid. What happens?',
+    prompt: 'A grade III patient with a mean LA pressure of 19 mmHg receives 500 mL of fluid. What happens?',
     choices: [['both', 'Cardiac output rises and LA pressure rises a little'], ['lap', 'Cardiac output barely changes and LA pressure rises by 3–4 mmHg'], ['none', 'Neither changes much']],
     run() {
       const a = state(3), b = state(3, { vol: 500 }), dco = pct(a.CO, b.CO), dl = b.LAP - a.LAP;
@@ -91,12 +91,12 @@ export const QUESTIONS = [
   },
   {
     id: 'sbt', topic: 'Extubation', setup: { g: 1, breath: 'sbt' },
-    prompt: 'During positive-pressure ventilation, a patient has a mitral E/A of 0.57, a lateral E/e′ of 8.6 and a transmural LA pressure of 5 mmHg, a grade I pattern. What happens during a spontaneous breathing trial?',
+    prompt: 'During positive-pressure ventilation, a patient has a mitral E/A of 0.59, a lateral E/e′ of 10.0 and a transmural LA pressure of 5 mmHg, a grade I pattern. What happens during a spontaneous breathing trial?',
     choices: [['normal', 'Mean LA pressure stays normal, as the grade I pattern predicted'], ['pseudo', 'Mean LA pressure rises and E/A rises into the pseudonormal range'], ['hidden', 'Mean LA pressure rises by more than 5 mmHg while E/A stays below 0.8']],
     run() {
       const a = state(1, { breath: 'vent' }), b = state(1, { breath: 'sbt' }), c = state(2, { breath: 'vent' }), d = state(2, { breath: 'sbt' }), dl = b.LAP - a.LAP;
       return { key: dl < 5 ? 'normal' : b.echo.EA <= CUT.EA_low ? 'hidden' : 'pseudo',
-        explain: `The grade I pattern recorded during positive-pressure ventilation reflects the filling pressure under those loading conditions, with the raised pleural pressure impeding venous return. When the ventilator is withdrawn, venous return rises, labored inspiration adds to LV transmural afterload and the sinus rate rises to ${SBT.hr}/min; transmural LA pressure rises from ${f0(a.LAP)} to ${f0(b.LAP)} mmHg, while E/A changes only from ${f2(a.echo.EA)} to ${f2(b.echo.EA)}. At the faster rate the slowly relaxing ventricle is still filling from the E wave when the atrium contracts, early inflow at the onset of atrial contraction runs at ${f0(b.echo.EatA)} cm/s, and that flow adds to A, so that A rises with E. Lateral E/e′ rises from ${f1(a.echo.Eep)} to ${f1(b.echo.Eep)}, because e′, a relatively preload-independent surrogate of relaxation, is set by τ in the model and does not rise with E. A grade II ventricle, which the ASE algorithm also classifies as grade ${c.echo.grade === 1 ? 'I' : c.echo.grade} during ventilation, rises from ${f0(c.LAP)} to ${f0(d.LAP)} mmHg, above the ${CONSEQ.wet} mmHg threshold for pulmonary congestion.` };
+        explain: `The grade I pattern recorded during positive-pressure ventilation reflects the filling pressure under those loading conditions, with the raised pleural pressure impeding venous return. When the ventilator is withdrawn, venous return rises, labored inspiration adds to LV transmural afterload and the sinus rate rises to ${SBT.hr}/min; transmural LA pressure rises from ${f0(a.LAP)} to ${f0(b.LAP)} mmHg, while E/A changes only from ${f2(a.echo.EA)} to ${f2(b.echo.EA)}. At the faster rate the slowly relaxing ventricle is still filling from the E wave when the atrium contracts, early inflow at the onset of atrial contraction runs at ${f0(b.echo.EatA)} cm/s, and that flow adds to A, so that A rises with E. Lateral E/e′ rises from ${f1(a.echo.Eep)} to ${f1(b.echo.Eep)}, because e′, a relatively preload-independent surrogate of relaxation, rises far less than E. A grade II ventricle, which the ASE algorithm also classifies as grade ${c.echo.grade === 1 ? 'I' : c.echo.grade} during ventilation, rises from ${f0(c.LAP)} to ${f0(d.LAP)} mmHg, above the ${CONSEQ.wet} mmHg threshold for pulmonary congestion.` };
     },
   },
   {
