@@ -2,7 +2,8 @@
 // every number quoted on diastolic.html, and that the shipped cohort data match the code.
 // Run with: node tests/diastolic.test.mjs
 import { simulate } from '../site/js/engine.js';
-import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, SBT, VENT, ISCHEMIA, CONSEQ, lapAf2025 } from '../site/js/diastcore.js';
+import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, SBT, VENT, ISCHEMIA, CONSEQ, lapAf2025, PV_AREA } from '../site/js/diastcore.js';
+import { readFileSync } from 'node:fs';
 import { COHORT } from '../site/js/diastdata.js';
 import { QUESTIONS } from '../site/js/diastquiz.js';
 import { consequences } from '../site/js/diastcore.js';
@@ -241,6 +242,14 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   q('limitations: normal atrial reversal velocity', e[0].arPeak, 30, 0.6); q('limitations: grade I atrial reversal velocity', e[1].arPeak, 47, 0.6);
   q('limitations: grade III atrial reversal velocity', e[3].arPeak, 12, 0.6); q('limitations: grade II atrial reversal velocity', e[2].arPeak, 24, 0.6);
   check('limitations: atrial reversal 12–24 cm/s in grades II–IV', [2, 3, 4].every((g) => e[g].arPeak > 11.5 && e[g].arPeak < 24.5));
+  // The pulmonary venous image and the readout share one area: the deepest reversal during atrial contraction on the
+  // displayed trace (Qla / PV_AREA) is the quoted atrial reversal velocity, and the normal systolic peak is 55 cm/s.
+  const recs = [0, 1, 2, 3, 4].map((g) => solveCond(GRADES[g].params).r.rec);
+  const onScreen = (g) => { const { Qla, aAct } = recs[g]; let m = 0; for (let i = 0; i < Qla.length; i++) if (aAct[i] > 0.02) m = Math.max(m, -Qla[i] / PV_AREA); return m; };
+  check('pulmonary vein image: atrial reversal on the trace equals the readout in every grade', [0, 1, 2, 3, 4].every((g) => Math.abs(onScreen(g) - e[g].arPeak) < 0.05));
+  q('pulmonary vein image: normal systolic peak (cm/s)', Math.max(...recs[0].Qla) / PV_AREA, 55, 1);
+  const simSrc = readFileSync(new URL('../site/js/diastsim.js', import.meta.url), 'utf8');
+  check('pulmonary vein image: the display imports the area and defines none of its own', /import \{[^}]*\bPV_AREA\b[^}]*\} from '\.\/diastcore\.js'/.test(simSrc) && !/\b(const|let|var) PV_AREA\b/.test(simSrc));
   check('question pseudo prompt: E/A 1.6, DT 168 ms', Math.abs(e[2].EA - 1.6) < 0.05 && Math.abs(e[2].DT - 168) < 0.6);
 }
 

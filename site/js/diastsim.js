@@ -6,7 +6,7 @@
 // The text page sends a question's case to an open simulator window on a BroadcastChannel; when none
 // answers, the link opens the simulator in a named window with the case in the URL hash.
 import { simulate, NORMAL, pvRelations } from './engine.js';
-import { GRADES, MV_AREA, CUT, CUT25, LAP_WET, SURGE, SBT, VENT, ISCHEMIA, VALSALVA, COURSE, BSA, CONSEQ, solveCond, readout, condParams, consequences, lapAf2025 } from './diastcore.js';
+import { GRADES, MV_AREA, PV_AREA, CUT, CUT25, LAP_WET, SURGE, SBT, VENT, ISCHEMIA, VALSALVA, COURSE, BSA, CONSEQ, solveCond, readout, condParams, consequences, lapAf2025 } from './diastcore.js';
 import { QUESTIONS } from './diastquiz.js';
 import { COHORT } from './diastdata.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
@@ -223,7 +223,6 @@ function drawTDI() {
   if (iA >= 0 && s.v[iA] < -1) mark(iA, 'a′', false);
 }
 // Pulmonary venous flow into the LA: systolic (S) and diastolic (D) forward waves, atrial reversal (Ar).
-const PV_AREA = (() => { let m = 0; const r = NORM; for (let i = 0; i < r.rec.t.length; i++) m = Math.max(m, r.rec.Qla[i]); return m / 55; })();
 function drawPV() {
   const plot = screen('scr-pv'), sw = dopplerSweep(st.curSol), s = sampleSweep(sw, plot.n, (b, i) => b.rec.Qla[i] / PV_AREA);
   const vmax = Math.max(80, 20 * Math.ceil(Math.max(...s.v) / 20));
