@@ -62,8 +62,8 @@ const LA_SCALE = 0.7;            // echo LA volume per model LA volume (the mode
 // Grades II–IV lower the atrial length–tension plateau (laPiso): a dilated, diseased atrium gains little
 // developed pressure from further stretch (active emptying fraction declines, Anwar 2007), so that fluid
 // raises E without a matching rise in A. The values are chosen, not measured.
-const ATRIUM = { laPiso: 80, laKej: 0.0015, pvSleeve: 3, aDur: 0.14, mvInert: MV_INERT, baseTrack: 1, baseAlpha: 0.35, pcdAtrial: 0.25 };
-const G1 = { ...ATRIUM, pvSleeve: 9, tau: 0.065, lvBeta: 0.033, lvA: 0.24, lvEes: 2.8, lvMass: 1.2, laV0: 16, laEmax: 4.8, laEmin: 0.2,
+const ATRIUM = { laPiso: 80, laKej: 0.0015, pvSleeve: 3, aDur: 0.14, mvInert: MV_INERT, baseTrack: 1, baseAlpha: 0.3, pcdAtrial: 0.25 };
+const G1 = { ...ATRIUM, pvSleeve: 9, tau: 0.065, lvBeta: 0.033, lvA: 0.24, lvEes: 2.8, lvMass: 1.2, laV0: 16, laEmax: 4.8, laEmin: 0.2, baseAlpha: 0.2,
   vStressed: 650, svr: 1.15, cSys: 1.0 };
 export const GRADES = [
   { id: 0, key: 'g0', roman: '0', label: 'Normal diastolic function', short: 'Normal', params: { ...ATRIUM, mvArea: MV_AREA, laEmax: 1.8, pvSleeve: 9 },
@@ -71,11 +71,11 @@ export const GRADES = [
   { id: 1, key: 'g1', roman: 'I', label: 'Grade I: impaired relaxation', short: 'Grade I', params: { ...G1, mvArea: MV_AREA },
     text: 'Impaired relaxation at a normal filling pressure. With τ near 70 ms, LV pressure is still falling at mitral valve opening, the early transmitral gradient narrows and E declines, while a stronger atrial kick raises A; E/A falls below 0.8 and the deceleration time lengthens. Mean LA pressure remains normal at rest.' },
   { id: 2, key: 'g2', roman: 'II', label: 'Grade II: pseudonormal', short: 'Grade II',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.064, lvBeta: 0.038, lvA: 0.27, lvEes: 3.1, lvMass: 1.35, laV0: 50, laPiso: 19, pvSleeve: 4, laEmax: 4, laEmin: 0.34, baseAlpha: 0.3,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.064, lvBeta: 0.038, lvA: 0.27, lvEes: 3.1, lvMass: 1.35, laV0: 50, laPiso: 19, pvSleeve: 4, laEmax: 4, laEmin: 0.34,
       vStressed: 950, svr: 1.25, cSys: 0.85, pvr: 0.06 },
     text: 'The pseudonormal pattern. Relaxation remains slow and chamber stiffness has increased, but a raised mean LA pressure restores the early transmitral gradient and returns E/A to the normal range. The relatively preload-independent indices stay abnormal: e′ is low, E/e′ is raised and the LA is enlarged. Preload reduction uncovers the impaired relaxation pattern.' },
   { id: 3, key: 'g3', roman: 'III', label: 'Grade III: restrictive, reversible', short: 'Grade III',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.068, lvBeta: 0.05, lvA: 0.3, lvEes: 3.2, lvMass: 1.45, laV0: 75, laPiso: 10.5, pvSleeve: 3, laEmax: 1.1, laEmin: 0.4, baseAlpha: 0.23,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.068, lvBeta: 0.05, lvA: 0.3, lvEes: 3.2, lvMass: 1.45, laV0: 75, laPiso: 10.5, pvSleeve: 3, laEmax: 1.1, laEmin: 0.4, baseAlpha: 0.18,
       vStressed: 1000, svr: 1.3, cSys: 0.8, pvr: 0.09, cPa: 2.6 },
     text: 'Reversible restrictive filling. A stiff LV fills from a stiff atrium at high pressure, so that E is tall with a short deceleration time, and the atrial kick contributes little against a full, stiff ventricle. Preload reduction returns the pattern toward pseudonormal.' },
   { id: 4, key: 'g4', roman: 'IV', label: 'Grade IV: restrictive, fixed', short: 'Grade IV',
