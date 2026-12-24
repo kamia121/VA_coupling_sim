@@ -160,9 +160,11 @@ q('MR: LAP', mr.hemo.LAP, 14, 0.5); q('MR: v wave peak', Math.max(...mr.rec.Pla)
 q('MR: vasodilator forward SV', mrD.lv.fwdSV, 65, 0.6); q('MR: vasodilator CO before', mr.hemo.CO, 4.6, 0.06); q('MR: vasodilator CO', mrD.hemo.CO, 5.5, 0.06);
 q('MR: vasodilator RF %', mrD.lv.RF * 100, 49, 0.6); q('MR: MAP', mr.hemo.MAP, 85, 0.6); q('MR: vasodilator MAP', mrD.hemo.MAP, 77, 0.6);
 const ar = sim('ar', P('arChronic')), ar90 = sim('ar90', { ...P('arChronic'), hr: 90 });
-q('AR: RF %', ar.lv.RF * 100, 44, 0.6); q('AR: total SV', ar.lv.SV, 135, 0.6); q('AR: forward SV', ar.lv.fwdSV, 76, 0.6);
-q('AR: SBP', ar.hemo.SBP, 132, 0.6); q('AR: DBP', ar.hemo.DBP, 46, 0.6); q('AR: Ea/Ees', ar.lv.EaEes, 0.41, 0.006);
-q('AR: 90/min RF %', ar90.lv.RF * 100, 41, 0.6); q('AR: LVEDP', ar.lv.EDP, 17, 0.5); q('AR: 90/min LVEDP', ar90.lv.EDP, 14, 0.5); q('AR: 90/min DBP', ar90.hemo.DBP, 56, 0.6);
+q('AR: RF %', ar.lv.RF * 100, 50, 0.6); q('AR: total SV', ar.lv.SV, 150, 0.6); q('AR: forward SV', ar.lv.fwdSV, 75, 0.6);
+// zoghbi2017 severity: regurgitant volume 60 mL or more and fraction 50% or more
+q('AR: severe by both cutoffs', ar.lv.SV - ar.lv.fwdSV >= 60 && ar.lv.RF >= 0.5 ? 1 : 0, 1, 0);
+q('AR: SBP', ar.hemo.SBP, 136, 0.6); q('AR: DBP', ar.hemo.DBP, 40, 0.6); q('AR: Ea/Ees', ar.lv.EaEes, 0.38, 0.006);
+q('AR: 90/min RF %', ar90.lv.RF * 100, 47, 0.6); q('AR: LVEDP', ar.lv.EDP, 18, 0.5); q('AR: 90/min LVEDP', ar90.lv.EDP, 14, 0.5); q('AR: 90/min DBP', ar90.hemo.DBP, 50, 0.6);
 const tr = sim('tr', P('trSevere')), trR = sim('trR', iv('diurese', P('trSevere')));
 q('TR: RV RF %', tr.rv.RF * 100, 43, 0.6); q('TR: regurgitant volume', tr.rv.RVol, 56, 0.6); q('TR: RAP', tr.hemo.RAP, 11.9, 0.06);
 q('TR: RA peak', Math.max(...tr.rec.Pra), 17, 0.6); q('TR: RV EDV', tr.rv.EDV, 223, 0.6); q('TR: septal shift', -tr.hemo.VsptED, 12, 0.6);

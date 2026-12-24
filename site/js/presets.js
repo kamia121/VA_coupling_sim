@@ -157,13 +157,13 @@ export const PRESETS = [
   },
   {
     id: 'arChronic', side: 'lv', group: 'advanced', label: 'Chronic severe aortic regurgitation',
-    params: { arEroa: 0.3, lvA: 2.07, lvBeta: 0.012, lvV0: 25, vStressed: 776, pcdV0: 480, lvMass: 1.6 },
-    text: 'An effective regurgitant orifice of 0.3 cm² returns 44% of the stroke volume to the LV in diastole. The dilated, compliant LV ejects 135 mL per beat to deliver a forward stroke volume of 76 mL, and blood pressure is 132/46 mmHg.',
+    params: { arEroa: 0.4, lvA: 1.7, lvBeta: 0.012, lvV0: 25, vStressed: 776, pcdV0: 480, lvMass: 1.6 },
+    text: 'An effective regurgitant orifice of 0.4 cm² returns 50% of the stroke volume to the LV in diastole. The dilated, compliant LV ejects 150 mL per beat to deliver a forward stroke volume of 75 mL, and blood pressure is 136/40 mmHg.',
     refs: ['zoghbi2017'],
     detail: {
-      mech: 'Chronic volume overload enlarges the LV and shifts its EDPVR to the right, and the pericardium enlarges with the heart <cite data-ref="freeman1984"></cite>, so the ventricle accommodates the regurgitant volume at a modest filling pressure. The large total stroke volume ejected into the arteries widens the pulse pressure, and the diastolic runoff back into the LV lowers the diastolic pressure. Ea/Ees falls to 0.41 because Ea is calculated from total stroke volume.',
+      mech: 'Chronic volume overload enlarges the LV and shifts its EDPVR to the right, and the pericardium enlarges with the heart <cite data-ref="freeman1984"></cite>, so the ventricle accommodates the regurgitant volume at a modest filling pressure. The large total stroke volume ejected into the arteries widens the pulse pressure, and the diastolic runoff back into the LV lowers the diastolic pressure. Ea/Ees falls to 0.38 because Ea is calculated from total stroke volume.',
       see: 'An EROA of 0.3 cm² or more, a regurgitant volume of 60 mL or more, and a regurgitant fraction of 50% or more grade AR as severe <cite data-ref="zoghbi2017"></cite>. The wide pulse pressure and low diastolic pressure are visible on the arterial line.',
-      manage: 'A faster heart rate shortens diastole, and with it the time available for regurgitation. In the simulator, raising the intrinsic heart rate from 70 to 90/min lowers the regurgitant fraction from 44% to 41% and LVEDP from 17 to 14 mmHg and raises the diastolic pressure from 46 to 56 mmHg.',
+      manage: 'A faster heart rate shortens diastole, and with it the time available for regurgitation. In the simulator, raising the intrinsic heart rate from 70 to 90/min lowers the regurgitant fraction from 50% to 47% and LVEDP from 18 to 14 mmHg and raises the diastolic pressure from 40 to 50 mmHg.',
       note: 'The model reaches this state through its parameters and does not simulate the years of remodeling that produce it.',
     },
   },
@@ -209,7 +209,7 @@ export const PRESETS = [
     text: '230 mL of pericardial fluid raises the pericardial pressure to 9 mmHg, and diastolic pressures equalize: RAP 11, LAP 12, RV end-diastolic pressure 12, and LV end-diastolic pressure 12 mmHg. Both ventricles fill to about 70 mL, stroke volume falls to 36 mL, and the baroreflex raises the heart rate to 88/min to hold MAP at 70 mmHg.',
     refs: ['spodick2003'],
     detail: {
-      mech: 'The pericardium encloses all four chambers, and its pressure–volume relation is flat until its reserve volume is used and then rises steeply. Fluid occupies that reserve, so the pressure outside the heart rises and adds to the pressure inside every chamber. Filling requires a venous pressure above the pericardial pressure, and the chambers fill only to the volume at which their pressures equal it, which equalizes the diastolic pressures <cite data-ref="spodick2003"></cite>.',
+      mech: 'The pericardium encloses all four chambers, and its pressure–volume relation is flat until its reserve volume is used and then rises steeply. Fluid occupies that reserve, so the pressure outside the heart rises and adds to the pressure inside every chamber. Each chamber diastolic pressure is then the sum of pericardial pressure and a small transmural pressure, and the diastolic pressures of the four chambers converge <cite data-ref="spodick2003"></cite>. In patients with tamponade, RV end-diastolic pressure equaled pericardial pressure <cite data-ref="reddy1978"></cite>. The simulated chambers retain a transmural pressure of 2 to 3 mmHg.',
       see: 'Echo shows the effusion, small ventricles, and diastolic collapse of the right-sided chambers. Right heart catheterization shows equalization of RAP, RV diastolic pressure, and PAWP <cite data-ref="spodick2003"></cite>. Pulsus paradoxus depends on breathing, which the model does not include.',
       manage: 'Drainage removes the constraint. In the simulator, the pericardial fluid slider shows the steep part of the relation: 100 mL raises pericardial pressure to 3 mmHg with a cardiac output of 4.9 L/min, and 230 mL raises it to 9 mmHg with a cardiac output of 3.1 L/min. A 150-mL modeled stressed-volume step raises RAP to 13 mmHg and cardiac output by only 3%.',
       note: 'The model has no breathing, so it cannot show the respiratory variation of ventricular filling that underlies pulsus paradoxus.',
