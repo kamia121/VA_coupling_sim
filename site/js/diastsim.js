@@ -10,6 +10,7 @@ import { GRADES, MV_AREA, CUT, CUT25, LAP_WET, SURGE, SBT, VENT, ISCHEMIA, VALSA
 import { QUESTIONS } from './diastquiz.js';
 import { COHORT } from './diastdata.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
+import { annulusTrace, makeSpeckle, mitralClicks, renderSpectrum, sampleSweep } from './dopplerspec.js';
 import { ecgWave } from './ecgwave.js';
 import { addExport, header, even } from './export.js';
 
@@ -108,22 +109,6 @@ function sweep() {
   const T = beats.reduce((a, b) => a + b.T, 0);
   return { beats, T };
 }
-function sample(sw, n, fn) {
-  // fn(beat, index) -> value; returns n samples over the sweep plus ECG phase info
-  const out = new Array(n), ph = new Array(n), Ts = new Array(n);
-  let t0 = 0, k = 0;
-  for (const b of sw.beats) {
-    const m = b.rec.t.length, end = t0 + b.T;
-    for (; k < n && (k / n) * sw.T < end; k++) {
-      const t = (k / n) * sw.T - t0, i = Math.min(m - 1, Math.floor(t / b.dt));
-      out[k] = fn(b, i); ph[k] = t; Ts[k] = b.T;
-    }
-    t0 = end;
-  }
-  for (; k < n; k++) { out[k] = out[k - 1]; ph[k] = ph[k - 1]; Ts[k] = Ts[k - 1]; }
-  return { v: out, ph, Ts };
-}
-function rand(i) { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); }
 let off = null;
 function screen(id, aspect = 0.4) {
   let c, w, dpr = 1;
@@ -139,50 +124,63 @@ function screen(id, aspect = 0.4) {
   const g = c.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = '#111412'; g.fillRect(0, 0, w, h);
-  return { c, g, w, h };
+  const x0 = 40, pw = w - x0 - 10;
+  return { g, h, dpr, x0, pw, n: Math.round(pw * dpr), top: 26, bottom: h - 44 };
 }
-// Spectral display: velocity (cm/s) above (+) and below (−) a baseline, with a bright modal envelope.
-function spectrum(g, x0, pw, yb, pxPerCm, v) {
-  for (let i = 0; i < pw; i++) {
-    const d = v[i] * pxPerCm, dir = d >= 0 ? -1 : 1, len = Math.abs(d);
-    if (len < 1) continue;
-    for (let y = 0; y < len; y += 1.5) {
-      const f = y / len, a = f > 0.7 ? 0.5 + 0.5 * rand(i * 31 + y) : 0.1 + 0.15 * rand(i * 17 + y);
-      g.fillStyle = `rgba(225,240,236,${a})`; g.fillRect(x0 + i, yb + dir * y - (dir < 0 ? 1.5 : 0), 1, 1.5);
-    }
+// Reuse the same field of scatterers while a slider moves. putImageData ignores transforms,
+// so write device pixels to a separate canvas and composite once. Slide canvases use dpr 1.
+const layers = new WeakMap();
+function spectrum({ g, dpr, x0, pw, top, bottom }, yb, pxPerCm, v, options) {
+  const width = v.length, height = Math.round((bottom - top) * dpr);
+  if (width < 1 || height < 1) return;
+  const opts = { ...options, height, dpr, baseline: (yb - top) * dpr, pxPerCm: pxPerCm * dpr };
+  let layer = layers.get(g.canvas);
+  if (!layer || layer.image.width !== width || layer.image.height !== height || layer.dpr !== dpr) {
+    const c = document.createElement('canvas');
+    c.width = width; c.height = height;
+    const ctx = c.getContext('2d');
+    layer = { ctx, dpr, image: ctx.createImageData(width, height), noise: makeSpeckle(width, opts) };
+    layers.set(g.canvas, layer);
   }
-}
-// Tissue Doppler: the annulus moves as one solid body at low velocity with a strong echo, so the spectrum
-// is a narrow bright band that traces the velocity, with no fill between it and the baseline. The band
-// joins adjacent columns so the fast upstrokes stay continuous, and a little clutter sits at the baseline.
-function tdiSpectrum(g, x0, pw, yb, pxPerCm, v) {
-  for (let i = 0; i < pw; i++) {
-    const a = v[Math.max(0, i - 1)], b = v[i];
-    const w = (0.7 + 0.06 * Math.abs(b)) * pxPerCm;           // narrow spectral width, a little wider at speed
-    const top = yb - Math.max(a, b) * pxPerCm - w, bot = yb - Math.min(a, b) * pxPerCm + w;
-    for (let y = top; y < bot; y += 1) {
-      const edge = Math.min(y - top, bot - y) / w;               // brightest in the middle of the band
-      const al = Math.min(1, 0.35 + 0.65 * Math.min(1, edge)) * (0.65 + 0.35 * rand(i * 29 + Math.round(y)));
-      g.fillStyle = `rgba(232,244,240,${al.toFixed(3)})`; g.fillRect(x0 + i, y, 1, 1);
-    }
-    if (rand(i * 7) > 0.55) { g.fillStyle = 'rgba(200,220,215,0.25)'; g.fillRect(x0 + i, yb + (rand(i * 5) - 0.5) * 1.6 * pxPerCm, 1, 1); }
+  const gray = renderSpectrum(v, opts, layer.noise), data = layer.image.data;
+  for (let i = 0, j = 0; i < gray.length; i++) {
+    const k = gray[i] - (gray[i] >> 4);
+    data[j++] = 15 + k; data[j++] = 17 + k; data[j++] = 16 + k; data[j++] = 255;
   }
+  layer.ctx.putImageData(layer.image, 0, 0);
+  g.drawImage(layer.ctx.canvas, x0, top, pw, bottom - top);
 }
 function axes(g, x0, pw, yb, pxPerCm, lo, hi, step, label) {
-  g.strokeStyle = '#383E39'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, yb); g.lineTo(x0 + pw, yb); g.stroke();
-  g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.textAlign = 'right';
-  for (let v = lo; v <= hi + 1e-9; v += step) { const y = yb - v * pxPerCm; g.fillText(String(v), x0 - 6, y + 4); g.fillRect(x0 - 4, y, 4, 1); }
+  g.strokeStyle = '#474E49'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x0, yb); g.lineTo(x0 + pw, yb); g.stroke();
+  g.fillStyle = '#A4ABA1'; g.font = '11px system-ui'; g.textAlign = 'right';
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { const y = yb - v * pxPerCm; g.fillText(String(v), x0 - 6, y + 4); g.fillRect(x0 - 4, y, 4, 1); }
   g.textAlign = 'left'; g.fillText(label, 6, 14);
 }
-function ecgRow(g, x0, pw, y, s) {
+function ecgRow(g, x0, pw, y, s, T) {
   g.strokeStyle = '#7CE38B'; g.lineWidth = 1.3; g.beginPath();
   const pr = st.rhythm === 'af' ? 0 : 0.16;
-  for (let i = 0; i < pw; i++) { const d = ecgWave(s.ph[i], s.Ts[i], pr) * 0.9; i ? g.lineTo(x0 + i, y - d) : g.moveTo(x0 + i, y - d); }
+  for (let i = 0; i < s.v.length; i++) {
+    const d = ecgWave(s.ph[i], s.Ts[i], pr) * 0.9, x = x0 + i * pw / s.v.length;
+    i ? g.lineTo(x, y - d) : g.moveTo(x, y - d);
+  }
   g.stroke();
+  g.fillStyle = '#525953';    // 100 ms ticks, longer every half second
+  for (let k = 0; k < 10 * T; k++) g.fillRect(x0 + k * pw / (10 * T), y + 9, 1, k % 5 ? 2 : 4);
 }
-function mark(g, x, y, text, above = true) {
+function drawTrace(plot, sw, s, lo, hi, step, label, options) {
+  const { g, h, x0, pw, top, bottom, n } = plot;
+  // Leave room for the peak label below the title, even at a high velocity on a small screen.
+  if ((hi - Math.max(...s.v)) * (bottom - top) / (hi - lo) < 5) hi += step;
+  const px = (bottom - top) / (hi - lo), yb = top + hi * px;
+  spectrum(plot, yb, px, s.v, { ...options, beatStarts: s.beatStarts });
+  axes(g, x0, pw, yb, px, lo, hi, step, label);
+  ecgRow(g, x0, pw, h - 14, s, sw.T);
   g.fillStyle = '#EB9B52'; g.font = '600 12px system-ui'; g.textAlign = 'center';
-  g.fillText(text, x, above ? y - 6 : y + 16);
+  g.strokeStyle = '#111412'; g.lineWidth = 2; g.lineJoin = 'round';
+  return (i, text, above = true) => {
+    const x = x0 + i * pw / n, y = yb - s.v[i] * px + (above ? -6 : 16);
+    g.strokeText(text, x, y); g.fillText(text, x, y);
+  };
 }
 function peakIdx(v, from, to, sign = 1) {
   let k = -1, m = 0;
@@ -191,85 +189,48 @@ function peakIdx(v, from, to, sign = 1) {
 }
 
 function drawMitral() {
-  const { g, w, h } = screen('scr-mv');
-  const x0 = 40, pw = w - x0 - 10, yb = h - 44, top = 26, vmax = 140, px = (yb - top) / vmax;
-  const sw = sweep();
-  const s = sample(sw, pw, (b, i) => b.rec.Qmv[i] / MV_AREA);
-  axes(g, x0, pw, yb, px, 0, vmax, 20, 'Mitral inflow, PW at the leaflet tips (cm/s)');
-  spectrum(g, x0, pw, yb, px, s.v);
-  ecgRow(g, x0, pw, h - 14, s);
+  const plot = screen('scr-mv'), sw = sweep();
+  const s = sampleSweep(sw, plot.n, (b, i) => b.rec.Qmv[i] / MV_AREA);
+  const vmax = Math.max(140, 20 * Math.ceil(Math.max(...s.v) / 20));
+  const mark = drawTrace(plot, sw, s, 0, vmax, 20, 'Mitral inflow, PW at the leaflet tips (cm/s)',
+    { seed: 1453, clicks: mitralClicks(sw, plot.n) });
   // label E and A in the first beat: the first peak after a flow-free interval is E, and in sinus rhythm the last peak before the next QRS is A
-  const b0 = sw.beats[0], n0 = Math.round(b0.T / sw.T * pw);
-  const aOn = sample({ beats: [b0], T: b0.T }, n0, (b, i) => b.rec.aAct[i]).v;
+  const b0 = sw.beats[0], n0 = s.beatStarts[1];
+  const aOn = sampleSweep({ beats: [b0], T: b0.T }, n0, (b, i) => b.rec.aAct[i]).v;
   const iE = peakIdx(s.v.map((v, i) => (i < n0 && aOn[i] < 0.02 && s.ph[i] > b0.tEs ? v : 0)), 0, n0);
   // when E and A are merged into one wave, the single peak is labeled E+A
   const merged = st.cur?.echo?.merged;
-  if (iE >= 0 && !merged) mark(g, x0 + iE, yb - s.v[iE] * px, 'E');
-  if (st.rhythm !== 'af') { const iA = peakIdx(s.v.map((v, i) => (i < n0 && aOn[i] >= 0.02 ? v : 0)), 0, n0); if (iA >= 0 && s.v[iA] > 5) mark(g, x0 + iA, yb - s.v[iA] * px, merged ? 'E+A' : 'A'); }
-}
-// Lateral annular tissue Doppler. The annulus is carried by long-axis shortening and lengthening, so the
-// velocity follows the rate of change of LV volume: toward the apex while the ventricle ejects (s′, above
-// the baseline) and back toward the atrium while it fills (e′ and a′, below it). The e′ amplitude comes
-// from the model of annular velocity in diastcore.js (relaxation and lengthening load) and a′ from the
-// volume the atrium moves. Two features the flow waveform cannot give are drawn on top. The onset of e′
-// lags the onset of mitral inflow, by an interval that lengthens as relaxation slows (Rivas-Gotz 2003);
-// the lag here is scaled from τ and is illustrative. Each isovolumic period carries a short biphasic
-// deflection as the walls change shape at constant volume, which is why the recording crosses the baseline
-// twice between s′ and e′ rather than running flat.
-const TDI = { lagPerMs: 0.5, isoV: 3.2, isoDur: 0.055 };
-function annulusTrace(b, e) {
-  const { Qao, Qmv, aAct, t } = b.rec, n = t.length, dt = b.dt;
-  const qa = Math.max(1, ...Qao);
-  const eMax = Math.max(1, ...Qmv.map((q, i) => (aAct[i] < 0.02 ? q : 0)));
-  const aMax = Math.max(1, ...Qmv.map((q, i) => (aAct[i] >= 0.02 ? q : 0)));
-  const sp = 9 * Math.sqrt(b.lv.fwdSV / NORM.lv.fwdSV);     // s′ with the volume ejected
-  const lag = Math.round(Math.max(0, TDI.lagPerMs * (e.tauMs - 36)) / 1000 / dt);
-  const v = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const j = Math.max(0, i - lag);
-    v[i] = (Qao[i] > 0 ? sp * Qao[i] / qa : 0)
-      - (aAct[j] < 0.02 ? e.ep * Qmv[j] / eMax : (e.ap || 0) * Qmv[j] / aMax);
-  }
-  // isovolumic deflections: one biphasic pair as the aortic valve opens and one as it closes
-  const biphasic = (i0, amp) => {
-    const m = Math.round(TDI.isoDur / dt);
-    for (let k = 0; k < m; k++) { const i = i0 + k; if (i >= 0 && i < n) v[i] += amp * Math.sin(2 * Math.PI * k / m); }
-  };
-  let iAVO = -1, iAVC = -1;
-  for (let i = 0; i < n; i++) { if (iAVO < 0 && Qao[i] > 0) iAVO = i; if (Qao[i] > 0) iAVC = i; }
-  if (iAVO > 0) biphasic(iAVO - Math.round(TDI.isoDur / dt), TDI.isoV);
-  if (iAVC > 0) biphasic(iAVC, -TDI.isoV);
-  return v;
+  if (iE >= 0 && !merged) mark(iE, 'E');
+  if (st.rhythm !== 'af') { const iA = peakIdx(s.v.map((v, i) => (i < n0 && aOn[i] >= 0.02 ? v : 0)), 0, n0); if (iA >= 0 && s.v[iA] > 5) mark(iA, merged ? 'E+A' : 'A'); }
 }
 function drawTDI() {
-  const { g, w, h } = screen('scr-tdi');
-  const x0 = 40, pw = w - x0 - 10, yb = 26 + (h - 70) * 0.45, vmax = 16, px = (h - 70) * 0.5 / vmax;
-  const e = st.cur.echo, sw = sweep();
-  const cache = new Map();
-  const s = sample(sw, pw, (b, i) => { if (!cache.has(b)) cache.set(b, annulusTrace(b, e)); return cache.get(b)[i]; });
-  axes(g, x0, pw, yb, px, -vmax, vmax, 8, 'Lateral mitral annulus, tissue Doppler (cm/s)');
-  tdiSpectrum(g, x0, pw, yb, px, s.v);
-  ecgRow(g, x0, pw, h - 14, s);
-  const n0 = Math.round(sw.beats[0].T / sw.T * pw);
+  const plot = screen('scr-tdi'), sw = sweep(), cache = new Map();
+  const s = sampleSweep(sw, plot.n, (b, i) => {
+    if (!cache.has(b)) cache.set(b, annulusTrace(b, st.cur.echo, NORM.lv.fwdSV));
+    return cache.get(b)[i];
+  });
+  const vmax = Math.max(16, 8 * Math.ceil((Math.max(...s.v.map(Math.abs)) + 1.5) / 8));
+  const mark = drawTrace(plot, sw, s, -vmax, vmax, 8, 'Lateral mitral annulus, tissue Doppler (cm/s)', { mode: 'tdi', seed: 2791 });
+  const n0 = s.beatStarts[1];
   const iS = peakIdx(s.v, 0, n0, 1), iE = peakIdx(s.v, 0, Math.round(n0 * 0.8), -1);
-  if (iS >= 0) mark(g, x0 + iS, yb - s.v[iS] * px, 's′');
-  if (iE >= 0) mark(g, x0 + iE, yb - s.v[iE] * px, 'e′', false);
-  if (st.rhythm !== 'af') { const iA = peakIdx(s.v, Math.round(n0 * 0.8), n0, -1); if (iA >= 0 && s.v[iA] < -1) mark(g, x0 + iA, yb - s.v[iA] * px, 'a′', false); }
+  if (iS >= 0) mark(iS, 's′');
+  if (iE >= 0) mark(iE, 'e′', false);
+  if (st.rhythm !== 'af') { const iA = peakIdx(s.v, Math.round(n0 * 0.8), n0, -1); if (iA >= 0 && s.v[iA] < -1) mark(iA, 'a′', false); }
 }
 // Pulmonary venous flow into the LA: systolic (S) and diastolic (D) forward waves, atrial reversal (Ar).
 const PV_AREA = (() => { let m = 0; const r = NORM; for (let i = 0; i < r.rec.t.length; i++) m = Math.max(m, r.rec.Qla[i]); return m / 55; })();
 function drawPV() {
-  const { g, w, h } = screen('scr-pv');
-  const x0 = 40, pw = w - x0 - 10, top = 26, yb = top + (h - 70) * 0.72, vmax = 80, px = (yb - top) / vmax;
-  const sw = sweep(), s = sample(sw, pw, (b, i) => b.rec.Qla[i] / PV_AREA);
-  axes(g, x0, pw, yb, px, -20, vmax, 20, 'Pulmonary vein, PW (cm/s)');
-  spectrum(g, x0, pw, yb, px, s.v.map((v) => Math.max(-40, Math.min(vmax, v))));
-  ecgRow(g, x0, pw, h - 14, s);
-  const b0 = sw.beats[0], n0 = Math.round(b0.T / sw.T * pw), nS = Math.round((b0.tEs + 0.12) / sw.T * pw);
+  const plot = screen('scr-pv'), sw = sweep(), s = sampleSweep(sw, plot.n, (b, i) => b.rec.Qla[i] / PV_AREA);
+  const vmax = Math.max(80, 20 * Math.ceil(Math.max(...s.v) / 20));
+  // Keep the usual 72% baseline unless the full reversal needs more room above the ECG.
+  const min = Math.min(...s.v), usual = vmax - vmax / 0.72;
+  const lo = min < usual ? 20 * Math.floor(min / 20) : usual;
+  const mark = drawTrace(plot, sw, s, lo, vmax, 20, 'Pulmonary vein, PW (cm/s)', { pulmonary: true, seed: 3733 });
+  const b0 = sw.beats[0], n0 = s.beatStarts[1], nS = Math.round((b0.tEs + 0.12) / sw.T * plot.n);
   const iS = peakIdx(s.v, 0, nS), iD = peakIdx(s.v, nS, n0);
-  if (iS >= 0) mark(g, x0 + iS, yb - s.v[iS] * px, 'S');
-  if (iD >= 0) mark(g, x0 + iD, yb - s.v[iD] * px, 'D');
-  if (st.rhythm !== 'af') { const iR = peakIdx(s.v, Math.round(n0 * 0.75), n0, -1); if (iR >= 0 && s.v[iR] < -3) mark(g, x0 + iR, yb - s.v[iR] * px, 'Ar', false); }
+  if (iS >= 0) mark(iS, 'S');
+  if (iD >= 0) mark(iD, 'D');
+  if (st.rhythm !== 'af') { const iR = peakIdx(s.v, Math.round(n0 * 0.75), n0, -1); if (iR >= 0 && s.v[iR] < -3) mark(iR, 'Ar', false); }
 }
 
 function echoTable() {
@@ -529,7 +490,10 @@ function echoSpec() {
       const W = 1100, top = 56, cvs = ['mv', 'tdi', 'pv'].map(() => document.createElement('canvas'));
       const draw = [drawMitral, drawTDI, drawPV];
       let y = top;
-      const hs = cvs.map((cv, i) => { off = { c: cv, w: W }; draw[i](); off = null; return cv.height; });
+      const hs = cvs.map((cv, i) => {
+        off = { c: cv, w: W };
+        try { draw[i](); return cv.height; } finally { off = null; }
+      });
       const H = even(top + hs.reduce((a, b) => a + b + 6, 0));
       return {
         W, H, duration: 1,
@@ -582,9 +546,9 @@ function drawMinis() {
     c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
     const gx = c.getContext('2d'); gx.setTransform(dpr, 0, 0, dpr, 0, 0);
     gx.fillStyle = '#111412'; gx.fillRect(0, 0, w, h);
-    const yb = h - 8, px = (h - 26) / 140, n = w - 8, m = r.rec.t.length;
+    const yb = h - 8, px = (h - 26) / 140, n = Math.round((w - 8) * dpr), m = r.rec.t.length;
     const v = Array.from({ length: n }, (_, i) => r.rec.Qmv[Math.floor(i / n * m)] / MV_AREA);
-    spectrum(gx, 4, n, yb, px, v);
+    spectrum({ g: gx, x0: 4, pw: w - 8, top: 18, bottom: yb, dpr }, yb, px, v, { seed: 1453 + g });
     gx.fillStyle = '#ECE9E1'; gx.font = '600 12px system-ui'; gx.textAlign = 'left'; gx.fillText(gr.short, 6, 15);
     c.nextElementSibling.textContent = `E/A ${f2(e.EA)} · DT ${Number.isFinite(e.DT) ? f0(e.DT) + ' ms' : '–'} · e′ ${f1(e.ep)}`;
   });
