@@ -132,12 +132,12 @@ q('surge LAP, normal', T[0].surgeLAP, 3.4, 0.06); q('surge LAP, grade II', T[2].
   check('AF rule: two primary findings go to strain and S/D', lapAf2025(two).afLap === 'normal' && lapAf2025({ ...two, LARS: 12 }).afLap === 'indeterminate' && lapAf2025({ ...two, LARS: 12, SD: 0.6 }).afLap === 'raised');
   check('AF rule in the model: grade IV raised, normal ventricle normal', lapAf2025(af(4, 90).echo).afLap === 'raised' && lapAf2025(af(0, 90).echo).afLap === 'normal');
 }
-q('AF 130 CO, normal', T[0].af130CO, -2, 0.6); q('AF 130 LAP, normal', T[0].af130LAP, 3.94, 0.06);
-q('AF 130 CO, grade I', T[1].af130CO, -30, 0.6); q('AF 130 LAP, grade I', T[1].af130LAP, 8.47, 0.06);
-q('AF 130 CO, grade II', T[2].af130CO, -17, 0.6); q('AF 130 LAP, grade II', T[2].af130LAP, 6.77, 0.06);
+q('AF 130 CO, normal', T[0].af130CO, -3, 0.6); q('AF 130 LAP, normal', T[0].af130LAP, 3.87, 0.06);
+q('AF 130 CO, grade I', T[1].af130CO, -30, 0.6); q('AF 130 LAP, grade I', T[1].af130LAP, 8.44, 0.06);
+q('AF 130 CO, grade II', T[2].af130CO, -17, 0.6); q('AF 130 LAP, grade II', T[2].af130LAP, 6.74, 0.06);
 q('AF 110 CO, grade III', T[3].af110CO, -1, 0.6); q('AF 110 CO, grade IV', T[4].af110CO, 0, 0.6);
 check('AF 130 CO, grades III–IV: −9%', [3, 4].every((g) => Math.round(-T[g].af130CO) === 9), `${T[3].af130CO.toFixed(1)} ${T[4].af130CO.toFixed(1)}`);
-q('AF 130 LAP, grade III', T[3].af130LAP, 2.69, 0.06); q('AF 130 LAP, grade IV', T[4].af130LAP, -3.81, 0.06);
+q('AF 130 LAP, grade III', T[3].af130LAP, 2.71, 0.06); q('AF 130 LAP, grade IV', T[4].af130LAP, -3.76, 0.06);
 // cohort classification by the echo algorithm (as found, and after 1.5 L removed)
 {
   const F = COHORT.fields.indexOf('echoGrade'), i0 = COHORT.conds.findIndex(([k, x]) => k === 'volume' && x === 0), i1 = COHORT.conds.findIndex(([k, x]) => k === 'volume' && x === -1500);
@@ -271,9 +271,22 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   check('pulmonary veins: S in AF excludes inflow carried over from an interrupted D wave', afSol.every((x) => x.beats.every((b) => {
     const m = echoOf(b); let i0 = 0; while (i0 < b.rec.Qla.length - 2 && b.rec.Qla[i0 + 1] < b.rec.Qla[i0]) i0++;
     return !(m.S > 0) || i0 === 0 || m.S <= Math.max(...b.rec.Qla.slice(i0)) + 1e-9; })));
-  check('pulmonary veins: early systolic reversal in AF at 110/min in every grade', afSol.every((x) => x.beats.some((b) => {
-    const { Qla, Qao } = b.rec; let iAVO = Qao.findIndex((v) => v > 0); if (iAVO < 0) iAVO = Qla.length; let m = 0;
-    for (let i = 0; i < iAVO + Math.round(0.05 / b.dt) && i < Qla.length; i++) m = Math.min(m, Qla[i]); return m / PV_AREA < -5; })));
+  // the deepest reversal between the QRS and 50 ms after aortic valve opening, over the beats of the run (cm/s)
+  { const rev = afSol.map((x) => -Math.min(...x.beats.map((b) => {
+      const { Qla, Qao } = b.rec; let iAVO = Qao.findIndex((v) => v > 0); if (iAVO < 0) iAVO = Qla.length; let m = 0;
+      for (let i = 0; i < iAVO + Math.round(0.05 / b.dt) && i < Qla.length; i++) m = Math.min(m, Qla[i]); return m / PV_AREA; })));
+    check('pulmonary veins: early systolic reversal in AF at 110/min reaches 7 to 19 cm/s in grades I–IV', Math.round(Math.min(...rev.slice(1))) === 7 && Math.round(Math.max(...rev.slice(1))) === 19, rev.map((v) => v.toFixed(1)).join(' '));
+    check('pulmonary veins: the reversal is less than 5 cm/s in the normal ventricle', rev[0] < 4.95, rev[0].toFixed(1)); }
+  // In an irregular rhythm the reference volumes of the AV plane and of the atrial pericardium follow the volume at
+  // the QRS with a time constant of 2 s. Re-set at each QRS, they made venous inflow jump after a short cycle.
+  // The step was largest in a beat that starts from a larger end-diastolic volume than the beat before (a long
+  // cycle after a short one): inflow rose by 24 cm/s within 20 ms of the QRS.
+  { const x = solveCond(GRADES[0].params, { rhythm: 'af', afRate: 130 }); let jump = -Infinity, nb = 0;
+    for (let j = 1; j < x.beats.length; j++) { const a = x.beats[j - 1].rec, b = x.beats[j].rec, n = Math.round(0.04 / x.beats[j].dt);
+      if (b.Vlv[0] < a.Vlv[0] + 30) continue;
+      nb++; jump = Math.max(jump, (Math.max(...b.Qla.slice(0, n)) - a.Qla[a.Qla.length - 1]) / PV_AREA); }
+    check('pulmonary veins: in AF at 130/min venous inflow rises by less than 3 cm/s after the QRS of a beat that starts 30 mL fuller than the beat before (normal ventricle)', nb >= 3 && jump < 3, `${nb} beats, ${jump.toFixed(1)} cm/s`);
+    const reg = simulate(GRADES[0].params); check('engine: a regular beat returns its own QRS volumes as the slow references', Math.abs(reg.refL - reg.state[0]) < 1e-9 && Math.abs(reg.refR - reg.state[3]) < 1e-9); }
   // Without the venous lag (the junction flow of the engine), the inflow peak at atrial relaxation comes 28 ms
   // after the QRS and is 1.3 times the systolic wave after it in the normal patient.
   { const r = simulate(GRADES[0].params), { Qla, Qao, Qmv, t } = r.rec;
