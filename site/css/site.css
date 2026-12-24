@@ -727,3 +727,33 @@ td.flagged { color: var(--flag); font-weight: 600; }
 
 @media (min-width: 761px) { .pc-grid .pl-controls { position: sticky; top: 8px; align-self: start; } }
 @media (max-width: 480px) { #cases .data td:first-child, #cases .data th:first-child { min-width: 150px; } }
+
+/* Ward round (diastolic lab) */
+.ward { max-width: 900px; }
+.ward .seg button { min-width: 42px; }
+.ward h3 { margin: 2px 0 6px; }
+.wd-vitals { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 18px; align-items: start; margin: 12px 0; padding: 10px 12px; border: 1px solid var(--rule); background: var(--paper); }
+.wd-v span { display: block; min-height: 2.2em; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.7rem; line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.wd-v b { display: block; font-size: 1.05rem; font-weight: 600; }
+.wd-bar { position: relative; height: 9px; margin: 2px 0 6px; background: var(--rule); }
+.wd-ok { position: absolute; top: 0; bottom: 0; background: var(--trace-vol); opacity: 0.5; }
+.wd-mark { position: absolute; top: -4px; width: 4px; height: 17px; margin-left: -2px; background: var(--ink); transition: left 0.5s ease; }
+.wd-goaltext { font-size: 0.92rem; }
+.wd-step { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 10px; }
+.wd-step p { margin: 0 0 6px; }
+.wd-step .k, .wd-pred .k { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+.wd-pred-r { font-size: 0.92rem; color: var(--text-muted); }
+.wd-warn { color: var(--flag); font-weight: 600; }
+.wd-goal { color: var(--trace-vol); font-weight: 600; }
+.wd-pred { margin-top: 14px; }
+.wd-pred .status { margin: 4px 0 0; }
+.wd-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 8px; margin: 10px 0; }
+.wd-verdict.good { border-left-color: var(--trace-vol); }
+.wd-verdict.bad { border-left-color: var(--flag); }
+@media (prefers-reduced-motion: reduce) { .wd-mark { transition: none; } }
+
+/* Front page: plain subtitle and the levels list */
+.hero-sub { font-size: 0.95rem; color: var(--text-muted); max-width: 60ch; }
+.levels { max-width: 800px; }
+.levels dt { font-weight: 600; margin-top: 14px; }
+.levels dd { margin: 4px 0 0; }

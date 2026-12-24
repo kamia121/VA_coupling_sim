@@ -93,7 +93,8 @@ export function mapSetFor(p) {
  * Parameters for a grade (or an individual) under a set of interventions.
  * cond: { vol: intravascular volume change, mL; svrX: afterload multiplier; recruit: mL moved into the
  *   stressed volume; breath: 'vent' | 'sbt' (ventilator or breathing trial; spontaneous otherwise);
- *   ischemia: acute myocardial ischemia; rhythm: 'sinus' | 'af'; afRate: /min }
+ *   ischemia: acute myocardial ischemia; rhythm: 'sinus' | 'af'; afRate: /min; keepBaro: hold the
+ *   baroreflex closed while svrX changes }
  */
 export function condParams(base, cond = {}) {
   const p = { ...NORMAL, ...base };
@@ -103,8 +104,12 @@ export function condParams(base, cond = {}) {
   // which sympathetic activation overrides it; with the reflex closed, the venous arm would release
   // volume as MAP rises and mask the rise in LAP. At the set point the reflex is neutral, so svrX = 1
   // is the same state as baseline.
-  if (cond.svrX) { q.svr = p.svr * cond.svrX; q.baro = 0; }
-  if (cond.recruit) q.vStressed = (q.vStressed ?? p.vStressed) + cond.recruit;
+  // keepBaro leaves the reflex intact, as it is when a vasodilator is given to a patient whose
+  // reflexes work; without it the fall in MAP is the open-loop fall.
+  if (cond.svrX) { q.svr = p.svr * cond.svrX; if (!cond.keepBaro) q.baro = 0; }
+  // recruit moves volume into the stressed compartment (venoconstriction) and a negative value moves it
+  // out (venodilation); the stressed volume cannot fall below the smallest the lab simulates
+  if (cond.recruit) q.vStressed = Math.max(V_MIN, (q.vStressed ?? p.vStressed) + cond.recruit);
   if (cond.breath === 'vent') q.ppl = VENT.ppl;
   if (cond.breath === 'sbt') {
     q.ppl = SBT.ppl;

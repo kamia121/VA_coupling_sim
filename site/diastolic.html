@@ -17,8 +17,22 @@
 <main>
   <div class="prose">
     <h1>Diastolic dysfunction</h1>
-    <p class="btn-row"><a class="btn primary" href="diastolic-sim.html" target="vac-dia-sim">Open the simulator in a separate window</a></p>
+    <p class="lede">Diastole is the part of each heartbeat in which the left ventricle (LV) relaxes and fills with blood. When filling is impaired, either because the ventricle relaxes slowly or because it has become stiff, pressure backs up into the left atrium (LA) and then into the lungs, and the patient becomes breathless. A stiff ventricle also responds differently to fluid and to diuretics than a normal one does, which is why the same treatment can help one patient and harm another.</p>
+    <p class="btn-row"><a class="btn primary" href="#ward">Treat four virtual patients</a><a class="btn" href="diastolic-sim.html" target="vac-dia-sim">Open the full simulator in a separate window</a></p>
+    <details class="info"><summary>Terms used on this page</summary><div class="info-body">
+      <p><b>Mean LA pressure</b> is the average pressure in the left atrium. It is the pressure that backs up into the lungs, and the pulmonary artery wedge pressure (PAWP) measured with a catheter estimates it. Lung congestion is likely above about 18 mmHg and alveolar edema above about 25 mmHg.</p>
+      <p><b>Cardiac index</b> is blood flow per minute per square meter of body surface, in L/min/m². Values below 2.2 indicate low flow.</p>
+      <p><b>Relaxation</b> is the active, energy-requiring fall in LV pressure early in diastole. <b>Chamber stiffness</b> is how much LV pressure rises for each added milliliter of blood, and the end-diastolic pressure–volume relation (EDPVR) plots it.</p>
+      <p><b>E and A</b> are the two waves of blood flow across the mitral valve, early filling and the atrial contraction at the end of diastole. <b>e′</b> is the velocity of the mitral annulus (the ring of the valve) as the ventricle relaxes, and E/e′ rises as LA pressure rises.</p>
+    </div></details>
   </div>
+  <section class="panel ward" id="ward" aria-labelledby="ward-h">
+    <h2 id="ward-h">Ward round</h2>
+    <p class="status">Four patients, each with a goal and a limit. Predict what a treatment does to the pressure in the left atrium, give the treatment, and the model recalculates the circulation. Three actions each.</p>
+    <div class="seg" id="ward-nav" role="group" aria-label="Patient"></div>
+    <div id="ward-card" aria-live="polite"></div>
+    <p class="status">A liter of fluid or of diuresis changes intravascular volume by that amount. Nitroglycerin lowers systemic vascular resistance by a fifth and moves 300 mL out of the stressed volume, with the baroreflex intact; the venous term was set so that mean LA pressure in the congested grade II patient falls by 4.3 mmHg, against the 3.8 ± 5.3 mmHg fall in PAWP at 3 hours in the nitroglycerin arm of the VMAC trial <cite data-ref="vmac2002"></cite>.</p>
+  </section>
 
   <article class="prose" id="concepts">
     <h2>Relaxation and chamber stiffness</h2>
@@ -103,8 +117,10 @@
 <script type="module">
   import { initLayout } from './js/layout.js';
   import { initDiastolicText } from './js/diastsim.js';
+  import { initWard } from './js/diastward.js';
   initLayout();
   initDiastolicText();
+  initWard();
 </script>
 </body>
 </html>

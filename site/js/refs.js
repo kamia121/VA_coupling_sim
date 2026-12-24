@@ -1,5 +1,5 @@
 // Bibliography. Every entry was checked against its PubMed record (PMID, title, authors,
-// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983 and reddy1978 on 2026-12-24). Page text cites entries by key.
+// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983, reddy1978 and vmac2002 on 2026-12-24). Page text cites entries by key.
 export const REFS = [
  {
   "key": "suga1973",
@@ -2022,15 +2022,15 @@ export const REFS = [
   "doi": "10.1161/01.cir.68.6.1304"
  },
  {
-  "key": "reddy1978",
-  "authors": "Reddy PS, Curtiss EI, O'Toole JD, et al.",
-  "title": "Cardiac tamponade: hemodynamic observations in man",
-  "journal": "Circulation",
-  "year": 1978,
-  "volume": "58",
-  "pages": "265-72",
-  "pmid": "668074",
-  "doi": "10.1161/01.cir.58.2.265"
+  "key": "vmac2002",
+  "authors": "Publication Committee for the VMAC Investigators",
+  "title": "Intravenous nesiritide vs nitroglycerin for treatment of decompensated congestive heart failure: a randomized controlled trial",
+  "journal": "JAMA",
+  "year": 2002,
+  "volume": "287",
+  "pages": "1531-40",
+  "pmid": "11911755",
+  "doi": "10.1001/jama.287.12.1531"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));

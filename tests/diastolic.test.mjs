@@ -6,6 +6,7 @@ import { GRADES, solveCond, readout, protocol, tolerance, gradeFromEcho, CUT, SB
 import { COHORT } from '../site/js/diastdata.js';
 import { QUESTIONS } from '../site/js/diastquiz.js';
 import { consequences } from '../site/js/diastcore.js';
+import { CASES, play, direction, solved, ci } from '../site/js/diastgame.js';
 
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -259,6 +260,31 @@ check('normal heart: warm and dry, no flags', consequences(O[0]).subset === 'War
 check('grade IV: wet, alveolar edema range, post-capillary PH', cq(O[4]).lungs === 2 && consequences(O[4]).items[3].text === 'post-capillary PH');
 check('grade III: congested, not yet in the edema range', cq(O[3]).lungs === 1);
 check('low output flagged below CI 2.2', cq({ ...O[0], CO: 3.9 }).perf === 1 && cq({ ...O[0], CO: 3.9, MAP: 60 }).perf === 2);
+
+// Ward round: every patient can be treated to the goal, the wrong actions are wrong, and nitroglycerin
+// reproduces the fall in filling pressure measured in VMAC
+{
+  const C = Object.fromEntries(CASES.map((c) => [c.id, c])), one = (id, a) => play(C[id], [a])[1];
+  check('ward: no patient starts at the goal', CASES.every((c) => !c.goal(play(c, [])[0].o)));
+  check('ward: every case has at least one action that reaches the goal in one step',
+    CASES.every((c) => c.actions.some((a) => { const s = play(c, [a.id])[1]; return s.goal && !s.harm; })));
+  check('ward: every explanation is complete', CASES.every((c) => c.actions.every((a) => { const t = play(c, [a.id])[1].why; return t.length > 60 && !/NaN|undefined/.test(t); })));
+  check('ward, normal ventricle, 1 L down: fluid reaches the goal', one('dry', 'fluid').goal);
+  check('ward, normal ventricle: fluid raises cardiac index and moves mean LA pressure by less than 4 mmHg',
+    ci(one('dry', 'fluid').o) > ci(play(C.dry, [])[0].o) && one('dry', 'fluid').dLAP < 4, one('dry', 'fluid').dLAP.toFixed(1));
+  check('ward, normal ventricle: a diuretic and nitroglycerin both miss the goal', !one('dry', 'diuretic').goal && !one('dry', 'ntg').goal);
+  check('ward, grade II congested: a diuretic and nitroglycerin reach the goal and fluid crosses the limit',
+    one('wet', 'diuretic').goal && one('wet', 'ntg').goal && one('wet', 'fluid').harm);
+  q('ward: nitroglycerin lowers mean LA pressure in the congested grade II patient (VMAC −3.8 mmHg at 3 h)', -one('wet', 'ntg').dLAP, 4.3, 0.15);
+  check('ward, grade IV: one diuretic reaches the goal and a second crosses the limit',
+    play(C.cold, ['diuretic'])[1].goal && play(C.cold, ['diuretic', 'diuretic'])[2].harm);
+  check('ward, grade IV: nitroglycerin then a diuretic reaches the goal without crossing the limit', solved(C.cold, ['ntg', 'diuretic']));
+  check('ward, grade IV: fluid raises mean LA pressure by more than 5 mmHg', one('cold', 'fluid').dLAP > 5, one('cold', 'fluid').dLAP.toFixed(1));
+  check('ward, AF at 130/min in grade I: rate control and cardioversion reach the goal', one('af', 'slow').goal && one('af', 'sinus').goal);
+  check('ward, AF at 130/min in grade I: a diuretic and nitroglycerin both cross the limit', one('af', 'diuretic').harm && one('af', 'ntg').harm);
+  check('ward: solved() needs the goal and no step past the limit',
+    solved(C.wet, ['diuretic']) && !solved(C.wet, ['fluid', 'diuretic']) && !solved(C.wet, []));
+}
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall diastolic checks passed');
 process.exit(failed ? 1 : 0);
