@@ -2066,6 +2066,17 @@ export const REFS = [
   "doi": "10.1378/chest.117.6.1546"
  },
  {
+  "key": "kuecherer1990",
+  "authors": "Kuecherer HF, Muhiudeen IA, Kusumoto FM, et al.",
+  "title": "Estimation of mean left atrial pressure from transesophageal pulsed Doppler echocardiography of pulmonary venous flow",
+  "journal": "Circulation",
+  "year": 1990,
+  "volume": "82",
+  "pages": "1127-39",
+  "pmid": "2401056",
+  "doi": "10.1161/01.cir.82.4.1127"
+ },
+ {
   "key": "vmac2002",
   "authors": "Publication Committee for the VMAC Investigators",
   "title": "Intravenous nesiritide vs nitroglycerin for treatment of decompensated congestive heart failure: a randomized controlled trial",

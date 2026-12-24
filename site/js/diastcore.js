@@ -154,13 +154,34 @@ export const VALSALVA = { stressed: 350 };
 // RR intervals in AF as multiples of the mean (as on the PA catheter page): irregularly irregular.
 export const AF_RR = [0.78, 1.21, 0.92, 1.34, 0.84, 1.07, 0.72, 1.16, 0.95, 1.27, 0.81, 1.02];
 
+// Pulmonary venous inertia. The circulation model joins the pulmonary veins to the left atrium through a
+// resistance, so venous inflow follows the venoatrial pressure difference without delay. The fall of LA
+// pressure at atrial relaxation then produces an inflow spike 16 to 25 ms wide that peaks within 30 ms of
+// the QRS and exceeds the systolic wave that follows it. Blood in the veins has inertia, and the recorded
+// velocity lags the pressure difference (Appleton 1997). The pulmonary venous flow of a solved condition
+// (rec.Qla) is therefore the junction flow passed through a first-order lag of PV_LAG: the response of an
+// inertance of PV_LAG × rPvLa in series with the junction, when the effect of the lag on the two pressures
+// is neglected. Chamber volumes and pressures are computed from the junction flow.
+export const PV_LAG = 0.03;      // s
+function lagVenous(beats, y0) {
+  let y = y0;
+  for (const b of beats) {
+    const Q = b.rec.Qla, a = b.dt / (PV_LAG + b.dt), out = new Array(Q.length);
+    if (y === undefined) y = Q[0];
+    // a steady beat is periodic, so the first pass supplies the flow carried over from the beat before
+    for (let pass = y0 === undefined ? 0 : 1; pass < 2; pass++) for (let i = 0; i < Q.length; i++) { y += a * (Q[i] - y); out[i] = y; }
+    b.rec.Qla = out;
+  }
+  return y;
+}
+
 // Solve one condition. In AF the steady state at the mean rate is followed by a run of irregular beats,
 // each started from the end of the one before, and the hemodynamics are the average over the run
 // (a short RR fills less, and the next beat ejects less).
 export function solveCond(base, cond = {}, warm) {
   const q = condParams(base, cond);
   const r = simulate(q, warm ? { state: warm.state, slow: warm.slow } : {});
-  if (cond.rhythm !== 'af' || cond.regular) return { r, q, beats: [r] };
+  if (cond.rhythm !== 'af' || cond.regular) { lagVenous([r]); return { r, q, beats: [r] }; }
   const beats = [];
   // the run starts from the steady state, so the beat before the first is the steady beat itself
   let s = r.state, prev = r;
@@ -168,6 +189,7 @@ export function solveCond(base, cond = {}, warm) {
     const b = simulate({ ...q, hr: q.hr / f }, { state: s, slow: r.slow, holdSlow: true, maxBeats: 0, dt: 0.001, prev });
     beats.push(b); s = b.endState; prev = b;
   }
+  lagVenous(beats, lagVenous([r]));
   return { r, q, beats };
 }
 
@@ -253,10 +275,13 @@ export function echo(r) {
   // 30 ms or more indicates a raised LV end-diastolic pressure (Nagueh 2016), and unlike the velocities it
   // follows end-diastolic rather than mean LA pressure.
   let arDur = 0, aDur = 0, arPeak = 0;
+  // atrial activation ends shortly after the QRS, and the lagged reversal outlasts it
+  let iAoff = 0; while (iAoff < n && aAct[iAoff] > 0.02) iAoff++;
+  const tail = iAoff > 0 ? iAoff + Math.round(3 * PV_LAG / dt) : 0;
   for (let i = 0; i < n; i++) {
-    if (aAct[i] <= 0.02) continue;
-    if (r.rec.Qla[i] < -1) { arDur += dt; arPeak = Math.max(arPeak, -r.rec.Qla[i]); }
-    if (Qmv[i] > 1) aDur += dt;
+    const active = aAct[i] > 0.02;
+    if ((active || i < tail) && r.rec.Qla[i] < -1) { arDur += dt; arPeak = Math.max(arPeak, -r.rec.Qla[i]); }
+    if (active && Qmv[i] > 1) aDur += dt;
   }
   // L wave: mid-diastolic inflow between the deceleration of E and atrial contraction. A velocity of
   // 50 cm/s or more occurs with markedly delayed relaxation and a raised LA pressure (ASE 2025).
@@ -291,6 +316,7 @@ export function echo(r) {
 let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
 {
   const r = simulate(GRADES[0].params);
+  lagVenous([r]);
   const { t, Qmv, aAct, Plv, Vla, Qla } = r.rec, n = t.length;
   let v = 0;
   for (let i = 0; i < n; i++) if (aAct[i] > 0.02) v += Qmv[i] * r.dt;
@@ -300,7 +326,8 @@ let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
   PMVO_N = (iMVO >= 0 ? Plv[iMVO] : r.lv.EDP) - (r.params.ppl || 0);
   const laMax = Math.max(...Vla), laMin = Math.min(...Vla);
   LARS_SCALE = LARS_N / (100 * (laMax - laMin) / laMax);
-  PV_AREA_N = Math.max(...Qla) / 55;     // peak systolic pulmonary venous velocity of 55 cm/s in the normal
+  // peak systolic pulmonary venous velocity of 55 cm/s in the normal
+  PV_AREA_N = Math.max(...Qla.slice(0, iMVO >= 0 ? iMVO : n)) / 55;
 }
 // The pulmonary venous Doppler display divides by the same area, so a velocity on the image equals the readout.
 export const PV_AREA = PV_AREA_N;

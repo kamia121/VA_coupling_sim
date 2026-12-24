@@ -96,7 +96,7 @@ q('normal IVRT', e[0].IVRT, 100, 0.6); q('grade I IVRT', e[1].IVRT, 188, 0.6); q
 q('grade II LAP', O[2].LAP, 15, 0.5); q('grade II E/A', e[2].EA, 1.53, 0.006); q('grade II e′', e[2].ep, 6.3, 0.06); q('grade II E/e′', e[2].Eep, 14.4, 0.06); q('grade II DT', e[2].DT, 166, 0.6);
 q('grade II LAVI', e[2].LAVI, 40, 0.6); q('grade II −1.5 L LAP', D[2].LAP, 6, 0.5); q('grade II −1.5 L E/A', D[2].echo.EA, 0.80, 0.006);
 q('grade III E/A', e[3].EA, 2.68, 0.006); q('grade III DT', e[3].DT, 135, 0.6); q('grade III LAP', O[3].LAP, 19, 0.5); q('grade III −1.5 L E/A', D[3].echo.EA, 1.59, 0.006);
-q('grade IV E/A', e[4].EA, 3.13, 0.006); q('grade IV DT', e[4].DT, 102, 0.6); q('grade IV S/D', e[4].SD, 0.587, 0.006); q('grade IV TR', e[4].TRv, 3.09, 0.006);
+q('grade IV E/A', e[4].EA, 3.13, 0.006); q('grade IV DT', e[4].DT, 102, 0.6); q('grade IV S/D', e[4].SD, 0.468, 0.006); q('grade IV TR', e[4].TRv, 3.09, 0.006);
 q('grade IV mPAP', O[4].mPAP, 38, 0.5); q('grade IV LAP', O[4].LAP, 30, 0.5); q('grade IV −1.5 L E/A', D[4].echo.EA, 2.23, 0.006);
 q('grade III Nagueh estimate', e[3].pcwpNagueh, 21, 0.5); q('grade IV Nagueh estimate', e[4].pcwpNagueh, 23, 0.5);
 q('grade I Nagueh estimate', e[1].pcwpNagueh, 16, 0.5); q('grade III lateral E/e′', e[3].Eep, 15.5, 0.06); q('grade IV lateral E/e′', e[4].Eep, 17.3, 0.06);
@@ -220,22 +220,37 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   q('limitations: normal LAVI', e[0].LAVI, 24, 0.5);
   // pulmonary venous flow (limitations text of diastolic.html)
   check('pulmonary veins: S/D above 1 in the normal ventricle and grade I, below 1 in grades III–IV', e[0].SD > 1 && e[1].SD > 1 && e[3].SD < 1 && e[4].SD < 1, e.map((x) => f2(x.SD)).join(' '));
-  q('limitations: grade I S/D', e[1].SD, 2.8, 0.06);
-  check('pulmonary veins: atrial reversal 0.4–0.6 of the systolic wave as found', O.every((o, g) => { const { t, aAct, Qla } = solveCond(GRADES[g].params).r.rec; let Ar = 0; for (let i = 0; i < t.length; i++) if (aAct[i] > 0.02) Ar = Math.min(Ar, Qla[i]); return -Ar / o.echo.S > 0.35 && -Ar / o.echo.S < 0.65; }));
+  q('limitations: normal S/D', e[0].SD, 1.08, 0.006);
+  // An acute volume load raises the simulated S/D in every grade, the opposite of the fall in systolic fraction
+  // with rising LA pressure in patients (Kuecherer 1990); the page states it as a limitation.
+  { const wet = [0, 1, 2, 3, 4].map((g) => readout(solveCond(GRADES[g].params, { vol: 1000 })).echo.SD);
+    q('limitations: normal S/D after 1 L', wet[0], 1.98, 0.006);
+    check('limitations: 1 L raises S/D in every grade', wet.every((v, g) => v > e[g].SD), wet.map(f2).join(' ')); }
+  check('pulmonary veins: grade I systolic velocity within 1 SD of 71 ± 9 cm/s (Klein 1994)', Math.abs(e[1].S / PV_AREA - 71) < 9, (e[1].S / PV_AREA).toFixed(1));
+  check('pulmonary veins: atrial reversal 0.25–0.6 of the systolic wave as found', O.every((o, g) => { const { t, aAct, Qla } = solveCond(GRADES[g].params).r.rec; let Ar = 0; for (let i = 0; i < t.length; i++) if (aAct[i] > 0.02) Ar = Math.min(Ar, Qla[i]); return -Ar / o.echo.S > 0.25 && -Ar / o.echo.S < 0.6; }));
   // AF. S is measured after the early systolic reversal, and D on the beats whose D wave reaches its peak before
   // the next QRS, as both are measured on the image. Without atrial relaxation the systolic wave is blunted
   // (31 ± 13 cm/s in AF without mitral regurgitation against 54 ± 17 cm/s in sinus rhythm, Ren 1993), so S/D is
   // below 1 in every grade. Early systolic reversal was recorded in 33 of 40 patients with AF (Chao 2000).
   const afSol = [0, 1, 2, 3, 4].map((g) => solveCond(GRADES[g].params, { rhythm: 'af', afRate: 110 })), afE = afSol.map((x) => readout(x).echo);
-  check('pulmonary veins: S/D 0.4–0.8 in AF at 110/min in every grade', afE.every((x) => x.SD > 0.4 && x.SD < 0.8), afE.map((x) => f2(x.SD)).join(' '));
-  check('pulmonary veins: systolic velocity 23–35 cm/s in AF at 110/min', afE.every((x) => x.S / PV_AREA > 22.5 && x.S / PV_AREA < 35.5), afE.map((x) => (x.S / PV_AREA).toFixed(0)).join(' '));
+  check('pulmonary veins: S/D below 1 in AF at 110/min in every grade', afE.every((x) => x.SD > 0.4 && x.SD < 1), afE.map((x) => f2(x.SD)).join(' '));
+  check('pulmonary veins: systolic velocity 32–41 cm/s in AF at 110/min', afE.every((x) => x.S / PV_AREA > 31.5 && x.S / PV_AREA < 41.5), afE.map((x) => (x.S / PV_AREA).toFixed(0)).join(' '));
   check('pulmonary veins: S in AF excludes inflow carried over from an interrupted D wave', afSol.every((x) => x.beats.every((b) => {
     const m = echoOf(b); let i0 = 0; while (i0 < b.rec.Qla.length - 2 && b.rec.Qla[i0 + 1] < b.rec.Qla[i0]) i0++;
     return !(m.S > 0) || i0 === 0 || m.S <= Math.max(...b.rec.Qla.slice(i0)) + 1e-9; })));
   check('pulmonary veins: early systolic reversal in AF at 110/min in every grade', afSol.every((x) => x.beats.some((b) => {
     const { Qla, Qao } = b.rec; let iAVO = Qao.findIndex((v) => v > 0); if (iAVO < 0) iAVO = Qla.length; let m = 0;
     for (let i = 0; i < iAVO + Math.round(0.05 / b.dt) && i < Qla.length; i++) m = Math.min(m, Qla[i]); return m / PV_AREA < -5; })));
-  q('limitations: grade I systolic pulmonary venous velocity (cm/s)', e[1].S / PV_AREA, 90, 0.6);
+  // Without the venous lag (the junction flow of the engine), the inflow peak at atrial relaxation comes 28 ms
+  // after the QRS and is 1.3 times the systolic wave after it in the normal patient.
+  { const r = simulate(GRADES[0].params), { Qla, Qao, Qmv, t } = r.rec;
+    const iEj = Qao.findIndex((v) => v > 1), iMVO = Qmv.findIndex((v, i) => v > 0 && t[i] > r.tEs);
+    let i1 = 0; for (let i = 0; i <= iEj; i++) if (Qla[i] > Qla[i1]) i1 = i;
+    const later = Math.max(...Qla.slice(iEj + Math.round(0.02 / r.dt), iMVO));
+    q('limitations: junction inflow spike after the QRS (ms)', t[i1] * 1000, 28, 0.6);
+    q('README: spike relative to the systolic wave after it', Qla[i1] / later, 1.3, 0.06);
+    const lagged = solveCond(GRADES[0].params).r.rec.Qla, top = Math.max(...lagged.slice(0, iMVO));
+    check('pulmonary veins: with the lag the normal systolic wave peaks during ejection', lagged.indexOf(top) > iEj); }
 }
 
 // ---------- numbers added with the mitral inertance, the new e′ and the 2025 algorithm ----------
@@ -252,12 +267,12 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   q('limitations: Valsalva, grade II LAP before', O[2].LAP, 15.0, 0.06); q('limitations: Valsalva, grade II LAP', v[2].LAP, 8.6, 0.06);
   check('limitations: Valsalva reclassifies grade II to grade I', e[2].grade === 2 && v[2].echo.grade === 1);
   q('limitations: Valsalva, grade II fall in E/A (%)', (1 - v[2].echo.EA / e[2].EA) * 100, 19, 0.6); q('limitations: Valsalva, grade IV fall in E/A (%)', (1 - v[4].echo.EA / e[4].EA) * 100, 27, 0.6);
-  q('limitations: grade IV Ar − A (ms)', e[4].arMinusA, 14, 0.6);
+  q('limitations: grade IV Ar − A (ms)', e[4].arMinusA, 17, 0.6);
   check('limitations: Ar exceeds A only in grade IV', e.every((x, g) => (g === 4) === x.arMinusA > 0));
   q('limitations: grade III L wave', e[3].Lwave, 5, 0.6); q('limitations: grade IV L wave', e[4].Lwave, 12, 0.6);
-  q('limitations: normal atrial reversal velocity', e[0].arPeak, 30, 0.6); q('limitations: grade I atrial reversal velocity', e[1].arPeak, 47, 0.6);
-  q('limitations: grade III atrial reversal velocity', e[3].arPeak, 13, 0.6); q('limitations: grade II atrial reversal velocity', e[2].arPeak, 25, 0.6);
-  check('limitations: atrial reversal 13–25 cm/s in grades II–IV', [2, 3, 4].every((g) => e[g].arPeak > 12.5 && e[g].arPeak < 25.5));
+  q('limitations: normal atrial reversal velocity', e[0].arPeak, 21, 0.6); q('limitations: grade I atrial reversal velocity', e[1].arPeak, 24, 0.6);
+  q('limitations: grade III atrial reversal velocity', e[3].arPeak, 12, 0.6);
+  check('limitations: atrial reversal 12–24 cm/s in grades I–IV', [1, 2, 3, 4].every((g) => e[g].arPeak > 11.5 && e[g].arPeak < 24.5));
   // The pulmonary venous image and the readout share one area: the deepest reversal during atrial contraction on the
   // displayed trace (Qla / PV_AREA) is the quoted atrial reversal velocity, and the normal systolic peak is 55 cm/s.
   const recs = [0, 1, 2, 3, 4].map((g) => solveCond(GRADES[g].params).r.rec);
@@ -277,12 +292,12 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
     let m = Infinity; for (let i = iAVC; i <= iD; i++) m = Math.min(m, Qla[i]); return m / PV_AREA; };
   const troughs = [0, 1, 2, 3, 4].map((g) => sdMin(solveCond(GRADES[g].params).r));
   check('pulmonary veins: no reversal between S and D in any grade as found', troughs.every((v) => v >= 0), troughs.map((v) => v.toFixed(1)).join(' '));
-  q('limitations: S–D minimum in the normal ventricle (cm/s)', troughs[0], 5, 0.6);
+  q('limitations: S–D minimum in the normal ventricle (cm/s)', troughs[0], 10, 0.6);
   const loaded = [{ vol: 1000 }, { breath: 'sbt' }].flatMap((c) => [0, 1, 2, 3, 4].map((g) => sdMin(solveCond(GRADES[g].params, c).r)));
   check('pulmonary veins: the S–D minimum stays above −5 cm/s with 1 L given and in the breathing trial', loaded.every((v) => v > -5), loaded.map((v) => v.toFixed(1)).join(' '));
   check('pulmonary veins: the S–D minimum is lower after 1 L of fluid in every grade (Appleton 1997)', troughs.every((v, g) => loaded[g] < v));
   // README: with the engine's default (the gain scaled by activation, 0.4 mL per mL) the normal patient's inflow reverses
-  q('README: S–D reversal in the normal patient without baseTrack (cm/s)', -sdMin(solveCond({ ...GRADES[0].params, baseTrack: 0, baseAlpha: 0.4 }).r), 18, 0.6);
+  q('README: S–D reversal in the normal patient without baseTrack (cm/s)', -sdMin(solveCond({ ...GRADES[0].params, baseTrack: 0, baseAlpha: 0.4 }).r), 22, 0.6);
   q('README: baseAlpha in grades 0–II', GRADES[0].params.baseAlpha, 0.15, 0); q('README: baseAlpha in grade III', GRADES[3].params.baseAlpha, 0.10, 1e-12); q('README: baseAlpha in grade IV', GRADES[4].params.baseAlpha, 0.07, 0);
   check('README: baseAlpha 0.15 in grades I and II', GRADES[1].params.baseAlpha === 0.15 && GRADES[2].params.baseAlpha === 0.15);
   const simSrc = readFileSync(new URL('../site/js/diastsim.js', import.meta.url), 'utf8');
