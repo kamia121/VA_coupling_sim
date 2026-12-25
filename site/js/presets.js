@@ -193,14 +193,14 @@ export const PRESETS = [
   },
   {
     id: 'peIschemia', side: 'rv', group: 'advanced', label: 'Acute PE with RV ischemia',
-    params: { pvr: 0.66, cPa: 1.4, zcPa: 0.03 },
-    text: 'An acute increase in PVR to about 12 WU raises RV pressure and wall tension, increasing myocardial oxygen demand. At the same time, falling aortic pressure reduces the pressure available for RV coronary perfusion. Once oxygen demand exceeds supply, RV contractility declines, and the resulting fall in cardiac output lowers aortic pressure further. In this simulation, RV Ees falls to 0.17 mmHg/mL, cardiac output to 1.9 L/min, and MAP to 49 mmHg. At the same pulmonary vascular load, cardiac output remains at 3.8 L/min when the coronary mechanism is disabled.',
-    refs: ['vlahakes1981'],
+    params: { pvr: 0.858, pvrFixed: 0.5, cPa: 1.4, zcPa: 0.03 },
+    text: 'An acute increase in PVR to about 15 WU raises RV pressure and wall tension, increasing myocardial oxygen demand. At the same time, falling aortic pressure reduces the pressure available for RV coronary perfusion. Once oxygen demand exceeds supply, RV contractility declines, and the resulting fall in cardiac output lowers aortic pressure further. In this simulation, RV Ees falls to 0.17 mmHg/mL, cardiac output to 1.6 L/min, and MAP to 44 mmHg. At the same pulmonary vascular load, cardiac output remains at 3.5 L/min when the coronary mechanism is disabled.',
+    refs: ['vlahakes1981', 'konstantinides2020', 'bottiger1996'],
     detail: {
       mech: 'The RV is perfused through systole and diastole, so its perfusion pressure is the aortic pressure minus the RV pressure. As PVR rises, RV systolic pressure and oxygen demand rise while cardiac output and aortic pressure fall, and supply falls below demand. The ischemic RV contracts less, cardiac output and aortic pressure fall further, and the process feeds on itself. In dogs with pulmonary artery constriction, RV failure coincided with exhausted right coronary reserve and biochemical ischemia of the RV free wall, and raising aortic pressure with phenylephrine reversed both <cite data-ref="vlahakes1981"></cite>.',
-      see: 'Echo shows a severely dilated, hypokinetic RV and a septum displaced 17 mL toward an underfilled LV. mPAP is only 24 mmHg, lower than in the less severe PE scenario, because the failing RV cannot generate pressure.',
-      manage: 'Norepinephrine raises aortic pressure and with it RV perfusion pressure. In the simulator, it restores RV contractility, raises MAP from 49 to 88 mmHg and cardiac output from 1.9 to 3.5 L/min, and mPAP rises to 44 mmHg as the RV recovers. The inotrope does not reverse the ischemia, because it raises demand and heart rate without restoring perfusion pressure, and a fluid bolus raises RAP to 15 mmHg without improving output. The pulmonary vasodilator also reverses it by lowering the load. The management of PE follows the ESC 2019 guideline <cite data-ref="konstantinides2020"></cite>.',
-      note: 'Ischemia in the model is a supply–demand balance with a coronary flow reserve of 5; it has no collateral flow, no infarction, and no time course.',
+      see: 'Echo shows a severely dilated, hypokinetic RV and a septum displaced 17 mL toward an underfilled LV. mPAP is only 26 mmHg, lower than in the less severe PE scenario, because the failing RV cannot generate pressure.',
+      manage: 'Norepinephrine raises aortic pressure and with it RV perfusion pressure. In the simulator, it restores RV contractility, raises MAP from 44 to 85 mmHg and cardiac output from 1.6 to 3.3 L/min, and mPAP rises to 51 mmHg as the RV recovers. The inotrope does not reverse the ischemia, because it raises demand and heart rate without restoring perfusion pressure. A fluid bolus raises RAP from 12 to 15 mmHg and cardiac output by 0.1 L/min, and removing the same volume lowers MAP to 39 mmHg. Half of the PVR is modeled as mechanical obstruction that a vasodilator does not lower, so one standard dose of the pulmonary vasodilator lowers PVR from 15.0 to 12.8 WU and the RV remains ischemic. The management of PE follows the ESC 2019 guideline <cite data-ref="konstantinides2020"></cite>.',
+      note: 'Ischemia in the model is a supply–demand balance with a coronary flow reserve of 5; it has no collateral flow, no infarction, and no time course. The balance has a threshold near a PVR of 12 WU, and a treatment that carries the RV across it restores RV Ees in a single step, as the pulmonary vasodilator does at 2.5 times its standard dose. The fixed half of the PVR is illustrative. Vasoconstriction mediated by thromboxane A₂ and serotonin adds to the mechanical obstruction <cite data-ref="konstantinides2020"></cite>, and in piglets with massive pulmonary microembolism inhaled nitric oxide changed PVR by −13.6% at 40 ppm (P = 0.07) and by −19.4% at 80 ppm <cite data-ref="bottiger1996"></cite>. With the ischemia reversed, the simulated RV generates an mPAP of 51 mmHg, whereas a non-preconditioned RV cannot generate an mPAP above 40 mmHg <cite data-ref="konstantinides2020"></cite>.',
     },
   },
   {
@@ -217,6 +217,10 @@ export const PRESETS = [
   },
 ];
 
+// Factor on the patient's PVR when a treatment multiplies vascular tone by m. The fixed share of the
+// resistance (pvrFixed, mechanical obstruction) does not respond, so m acts on the rest.
+export const pvrFactor = (p, m) => { const f = p?.pvrFixed || 0; return f + (1 - f) * m; };
+
 // Illustrative interventions: fixed parameter changes, not doses or predicted drug responses.
 export const INTERVENTIONS = [
   { id: 'fluid', label: 'Fluid bolus', icon: '💧', note: '+150 mL stressed volume', apply: (p) => ({ vStressed: p.vStressed + 150 }) },
@@ -224,7 +228,7 @@ export const INTERVENTIONS = [
   { id: 'norepi', label: 'Norepinephrine', icon: '▲', note: 'SVR ×1.35, Ees ×1.1', apply: (p) => ({ svr: p.svr * 1.35, lvEes: p.lvEes * 1.1, rvEes: p.rvEes * 1.1 }) },
   { id: 'dilate', label: 'Arterial vasodilator', icon: '▽', note: 'SVR ×0.7', apply: (p) => ({ svr: p.svr * 0.7 }) },
   { id: 'dobut', label: 'Inotrope', icon: '♥', note: 'Ees ×1.35 (LV and RV), HR +10, SVR ×0.9', apply: (p) => ({ lvEes: p.lvEes * 1.35, rvEes: p.rvEes * 1.35, hr: Math.min(160, p.hr + 10), svr: p.svr * 0.9 }) },
-  { id: 'pvd', label: 'Pulmonary vasodilator', icon: '◌', note: 'PVR ×0.7, PA compliance ×1.2', apply: (p) => ({ pvr: p.pvr * 0.7, cPa: p.cPa * 1.2 }) },
+  { id: 'pvd', label: 'Pulmonary vasodilator', icon: '◌', note: 'PVR ×0.7 (of the share that is not fixed), PA compliance ×1.2', apply: (p) => ({ pvr: p.pvr * pvrFactor(p, 0.7), cPa: p.cPa * 1.2 }) },
 ];
 
 export function presetById(id) { return PRESETS.find((p) => p.id === id); }
@@ -254,18 +258,18 @@ export function applyDoses(p, doses) {
     if (!d) continue;
     if (x.id === 'fluid') { q.vStressed = Math.min(VOL_MAX, Math.max(Math.min(VOL_MIN, p.vStressed), p.vStressed + d)); continue; }
     const E = doseEffect(d);
-    for (const [k, f] of Object.entries(x.fx)) q[k] *= 1 + f * E;
+    for (const [k, f] of Object.entries(x.fx)) q[k] *= k === 'pvr' ? pvrFactor(p, 1 + f * E) : 1 + f * E;
     if (x.hr) q.hr = Math.min(160, q.hr + x.hr * E);
   }
   return q;
 }
 
 // What the current dose does, for the slider readout: "SVR ×1.35 · Ees ×1.10".
-export function doseSummary(x, d) {
+export function doseSummary(x, d, p) {
   if (x.id === 'fluid') return d ? `${d > 0 ? '+' : '−'}${Math.abs(d)} mL stressed volume` : 'none';
   if (!d) return 'none';
   const E = doseEffect(d), names = { svr: 'SVR', lvEes: 'Ees', pvr: 'PVR', cPa: 'PA compliance' };
-  const parts = Object.entries(x.fx).filter(([k]) => k !== 'rvEes').map(([k, f]) => `${names[k]} ×${(1 + f * E).toFixed(2)}`);
+  const parts = Object.entries(x.fx).filter(([k]) => k !== 'rvEes').map(([k, f]) => `${names[k]} ×${(k === 'pvr' ? pvrFactor(p, 1 + f * E) : 1 + f * E).toFixed(2)}`);
   if (x.hr) parts.splice(1, 0, `HR +${(x.hr * E).toFixed(0)}`);
   return parts.join(' · ');
 }

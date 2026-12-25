@@ -1067,7 +1067,7 @@ function syncDoses() {
     inp.setAttribute('aria-valuetext', txt);
     $(`#dose-${x.id}-h`).textContent = x.id === 'fluid'
       ? (Math.abs(shown - d) > 0.5 ? `Limited to ${shown > 0 ? '+' : '−'}${Math.abs(shown).toFixed(0)} mL: stressed volume stays between 450 and 1800 mL.` : x.hint)
-      : `${d ? doseSummary(x, d) : `One standard dose: ${doseSummary(x, 1)}`}`;
+      : `${d ? doseSummary(x, d, params) : `One standard dose: ${doseSummary(x, 1, params)}`}`;
   }
   document.querySelectorAll('#give-m [data-step]').forEach((b) => {
     const x = DOSES.find((y) => y.id === b.dataset.step);

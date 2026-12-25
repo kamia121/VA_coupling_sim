@@ -41,6 +41,7 @@ export const NORMAL = Object.freeze({
   rTv: 0.004,         // tricuspid inflow resistance
   // Pulmonary circulation
   pvr: 0.8 * WU,      // pulmonary vascular resistance, mmHg·s/mL (clinical PVR ≈ 1 WU once Zc is included)
+  pvrFixed: 0,        // share of pvr that is fixed obstruction; the treatment code scales only the rest (see pvrFactor in presets.js)
   cPa: 3.4,           // pulmonary arterial compliance, mL/mmHg
   zcPa: 0.012,        // pulmonary characteristic impedance
   cPv: 13,            // pulmonary venous compliance, mL/mmHg

@@ -3,7 +3,7 @@
 // run the same code. Drug kinetics act over minutes and the circulation settles within beats, so
 // each tick solves the quasi-steady state from a warm start.
 import { simulate, NORMAL } from './engine.js';
-import { presetById } from './presets.js';
+import { presetById, pvrFactor } from './presets.js';
 import { DRUG, DRUGS, FLUIDS, LEAK, kinetics, combine } from './pharm.js';
 import { O2, oxygen, lactateStep, perfusion } from './oxygen.js';
 
@@ -27,8 +27,8 @@ export const SHOCK = [
   { id: 'cardiogenic', label: 'Cardiogenic shock (acute LV failure)',
     params: { lvEes: 0.6, lvV0: 15, lvBeta: 0.035, svr: 1.0, hr: 95, vStressed: 850, kFFR: 0 }, hb: 12.5,
     text: 'An acute fall in LV Ees after a large infarction. Ea/Ees is high, cardiac output is low, and the LA pressure is high, so the LV–arterial interface uncouples and the congestion reaches the lungs.' },
-  { id: 'peIschemia', label: 'Acute PE with RV ischemia', params: P('peIschemia'), hb: 13,
-    text: 'An abrupt rise in pulmonary vascular resistance (PVR) increases the load on a nonhypertrophied RV. The RV dilates, displacing the interventricular septum toward the LV. As RV wall stress and oxygen demand increase, coronary perfusion becomes inadequate and RV contractility (Ees) falls. The RV can no longer generate sufficient contractile force for its pulmonary arterial load. Right atrial pressure rises, producing systemic venous congestion.' },
+  { id: 'peIschemia', label: 'Acute PE with RV ischemia', params: P('peIschemia'), hb: 13, since: 30,
+    text: 'An abrupt rise in pulmonary vascular resistance (PVR) increases the load on a nonhypertrophied RV. The RV dilates, displacing the interventricular septum toward the LV. As RV wall stress and oxygen demand increase, coronary perfusion becomes inadequate and RV contractility (Ees) falls. The RV can no longer generate sufficient contractile force for its pulmonary arterial load. Right atrial pressure rises, producing systemic venous congestion. The patient is seen 30 minutes after the embolism.' },
   { id: 'pahDecomp', label: 'Decompensated PAH', params: P('pahDecomp'), hb: 13,
     text: 'Chronic pulmonary vascular disease with a hypertrophied RV that can no longer match its load. RAP is high and cardiac output is low.' },
   { id: 'tamponade', label: 'Cardiac tamponade', params: P('tamponade'), hb: 13,
@@ -62,9 +62,10 @@ export function createPatient(id) {
     log: [], hist: [],
   };
   solve(pt);
-  // lactate starts as if the patient had been in this state for an hour
-  pt.lac = lactateStep(1, 60, lacInput(pt));
-  pt.lacB2 = lactateStep(0, 60, { ...lacInput(pt), part: 'beta2' });
+  // lactate starts as if the patient had been in this state for an hour, or for `since` minutes
+  const since = sc.since ?? 60;
+  pt.lac = lactateStep(1, since, lacInput(pt));
+  pt.lacB2 = lactateStep(0, since, { ...lacInput(pt), part: 'beta2' });
   pt.out = readout(pt);
   record(pt);
   return pt;
@@ -79,7 +80,7 @@ function params(pt) {
     q: {
       ...b,
       svr: b.svr * m.svr, lvEes: b.lvEes * m.ees, rvEes: b.rvEes * m.ees,
-      hr: Math.min(180, Math.max(35, b.hr * m.hr)), pvr: b.pvr * m.pvr, tau: b.tau * m.tau,
+      hr: Math.min(180, Math.max(35, b.hr * m.hr)), pvr: b.pvr * pvrFactor(b, m.pvr), tau: b.tau * m.tau,
       vStressed: Math.max(VS_MIN, b.vStressed + FS * dBV(pt) + m.vol),
       pcdFluid: pt.pcdFluid,
     },
