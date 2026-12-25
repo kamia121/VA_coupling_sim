@@ -350,10 +350,19 @@ function mechanism(t, a, b, f, brief = false) {
   const ischemia = () => {
     const worse = (v, x) => (x < 0.97 ? `In the simulator ${v} ischemia is worse ${t.with}, and ${v} Ees is lower.` : `In the simulator the ${v} is ischemic ${t.with}, as ${v} oxygen demand exceeds coronary supply, and ${v} Ees is lower.`);
     const less = (v, x) => (x < 0.97 ? `In the simulator ${v} ischemia is less ${t.with}, and ${v} Ees is higher.` : `In the simulator the ${v} is ischemic ${t.without} and not ${t.with}, and ${v} Ees is higher.`);
+    // The rule lowers Ees until demand no longer exceeds supply, so a ventricle can be ischemic with a
+    // treatment and still have an Ees no lower than without it. The fall that the ischemia makes is then
+    // quoted, as the Ees of the two patients does not show it.
+    const cut = (x) => Math.round(100 * (1 - x));
+    const partial = (v, x, y) => (x < 0.97 && y >= 0.97 ? `In the simulator the ${v} is ischemic ${t.with}, as ${v} oxygen demand exceeds coronary supply, and the ischemia lowers ${v} Ees by ${cut(x)}%.`
+      : x >= 0.97 ? `In the simulator the ${v} is ischemic ${t.without} and not ${t.with}.`
+        : `In the simulator ${v} ischemia lowers ${v} Ees by ${cut(x)}% ${t.with} and by ${cut(y)}% ${t.without}.`);
     if (D.ischL < 0 && D.lvEes < 0) lines.push(worse('LV', b.raw.ischL));
     else if (D.ischL > 0 && D.lvEes > 0) lines.push(less('LV', a.raw.ischL));
+    else if (D.ischL) lines.push(partial('LV', a.raw.ischL, b.raw.ischL));
     if (!pe && D.isch < 0 && D.rvEes < 0) lines.push(worse('RV', b.raw.ischR));
     else if (!pe && D.isch > 0 && D.rvEes > 0) lines.push(less('RV', a.raw.ischR));
+    else if (!pe && D.isch) lines.push(partial('RV', a.raw.ischR, b.raw.ischR));
   };
   // The RV in pulmonary embolism. When a treatment makes the RV ischemic or reverses its ischemia, the two
   // patients are solved with the ischemia rule off and the review gives what the treatment does to the

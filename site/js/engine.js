@@ -23,7 +23,7 @@ export const MECHANISMS = [
 export const NORMAL = Object.freeze({
   hr: 70,             // intrinsic heart rate, beats/min (the baroreflex adjusts it)
   // Left ventricle (free wall when the septum is on)
-  lvEes: 2.3,         // end-systolic elastance (contractility), mmHg/mL
+  lvEes: 2.2,         // end-systolic elastance (contractility), mmHg/mL
   lvV0: 10,           // ESPVR volume intercept, mL
   lvA: 0.22,          // EDPVR scale, mmHg
   lvBeta: 0.029,      // EDPVR stiffness, 1/mL
@@ -33,9 +33,9 @@ export const NORMAL = Object.freeze({
   rvA: 0.25,
   rvBeta: 0.026,
   // Systemic circulation (3-element Windkessel + venous reservoir)
-  svr: 0.95,          // systemic vascular resistance, mmHg·s/mL (~1270 dyn·s·cm^-5)
-  cSys: 1.3,          // total systemic arterial compliance, mL/mmHg
-  zcAo: 0.035,        // aortic characteristic impedance, mmHg·s/mL
+  svr: 0.93,          // systemic vascular resistance, mmHg·s/mL (1240 dyn·s·cm^-5)
+  cSys: 2.1,          // total systemic arterial compliance, mL/mmHg
+  zcAo: 0.06,         // aortic characteristic impedance, mmHg·s/mL (80 dyn·s·cm^-5)
   cSv: 40,            // systemic venous compliance, mL/mmHg
   rSvRa: 0.01,        // caval inflow resistance into the RA (no valve), mmHg·s/mL
   rTv: 0.004,         // tricuspid inflow resistance
@@ -56,7 +56,7 @@ export const NORMAL = Object.freeze({
   aKick: 1,           // atrial contraction strength: 1 sinus, 0 none (atrial fibrillation)
   aShift: 0,          // s added to atrial timing; > PR puts atrial systole inside ventricular systole (AV dissociation)
   // Blood volume
-  vStressed: 705,     // total stressed volume in the circuit, mL (unstressed volume omitted)
+  vStressed: 770,     // total stressed volume in the circuit, mL (unstressed volume omitted)
 
   // ---- Mechanism switches
   pericardium: 1, septum: 1, baseDescent: 1, relax: 1, ffr: 1, baro: 1, coronary: 1,
@@ -99,7 +99,7 @@ export const NORMAL = Object.freeze({
   // Coronary supply and demand
   cfr: 5,             // coronary flow reserve (maximal / resting flow)
   lvMass: 1, rvMass: 1,   // muscle mass relative to normal (hypertrophy)
-  corL0: 48.15, corR0: 86.55, pvaL0: 10963, pvaR0: 1572,   // perfusion and PVA of the normal heart
+  corL0: 48.83, corR0: 86.72, pvaL0: 11172, pvaR0: 1549,   // perfusion and PVA of the normal heart
   // Valve lesions: stenotic orifice area (cm², 0 = normal) and regurgitant orifice (EROA, cm²)
   avArea: 0, mrEroa: 0, trEroa: 0, arEroa: 0,
   // Effective mitral inflow orifice (cm²) for the Bernoulli term in diastole; 0 = resistance only
