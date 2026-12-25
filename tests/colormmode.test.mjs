@@ -1,7 +1,7 @@
 // Read the first red-to-blue transition after aortic closure from RGBA alone.
 import assert from 'node:assert/strict';
-import { PATIENTS, icuState, bedState, mmodeField, contour, measuredVp, fitSlope, MM } from '../site/js/vpcore.js';
-import { mmodeLayout, sampleMmode, renderMmode, wavesFused } from '../site/js/colormmode.js';
+import { PATIENTS, VOLS, icuState, bedState, mmodeField, contour, measuredVp, fitSlope, MM } from '../site/js/vpcore.js';
+import { mmodeLayout, sampleMmode, renderMmode, wavesFused, nyquistScale } from '../site/js/colormmode.js';
 
 function trace(rgba, p, t0) {
   const { width, height, pw, ph, x0, top, px, py, toData } = p;
@@ -84,5 +84,15 @@ for (const { id, params } of PATIENTS) {
     assert.ok(!fused(bedState({ ...params, hr: 60, gHR: 0 })), 'separate waves at 60/min');
   }
 }
+// The Nyquist limit scales to E, or to the peak of the whole wave where the readout finds one wave.
+let single = 0;
+for (const { id } of PATIENTS) for (const ino of [false, true]) for (const vol of VOLS) {
+  const s = icuState(id, { vol, ino }), F = mmodeField(s.sol.r, s.Vp), scale = nyquistScale(F, s.e.merged), at = `${id} ${ino} ${vol}`;
+  if (!s.e.merged) { assert.equal(scale, F.E, at + ' scales to E'); continue; }
+  single++;
+  assert.ok(Math.abs(scale / Math.max(s.e.E, s.e.A) - 1) < 0.01, at + ' scales to the peak of the wave');
+  assert.ok(wavesFused(F), at + ' carries the fusion caption');
+}
+assert.ok(single > 0, 'a state with one wave is covered');
 assert.ok(count > 0);
 console.log(`${count} slopes, largest error ${(100 * worst).toFixed(2)}%`);

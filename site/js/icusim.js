@@ -6,7 +6,7 @@
 // estimates are withheld in the tiles, the table and the chart.
 import { drawPlot, svgPoint, svgEl, swatch } from './plot.js';
 import { PATIENTS, VOLS, icuState, withEp, mmodeField, contour, fitSlope, MM } from './vpcore.js';
-import { mmodeLayout, sampleMmode, renderMmode, mmodeFrame, nyquistLabels, wavesFused } from './colormmode.js';
+import { mmodeLayout, sampleMmode, renderMmode, mmodeFrame, nyquistLabels, nyquistScale, wavesFused } from './colormmode.js';
 
 const $ = (s) => document.querySelector(s);
 const f = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '–');
@@ -125,19 +125,21 @@ export function initIcu() {
   }
   function recolor() {
     if (!scan) return;
-    const N = S.nyqShare * field.E, { x0, top, dpr, px, py } = plot;
+    const single = cur.e.merged, N = S.nyqShare * nyquistScale(field, single), { x0, top, dpr, px, py } = plot;
     renderMmode(scan, N, image.data);
     g.putImageData(image, Math.round(x0 * dpr), Math.round(top * dpr));
     nyquistLabels(g, plot, N);
     const pts = contour(field, N);
-    slope = fitSlope(pts); showFit();
+    slope = single ? NaN : fitSlope(pts); showFit();   // one wave has no E to set the standard limit
     if (Number.isFinite(slope)) {
       const mt = pts.reduce((a, p) => a + p[0], 0) / pts.length, mx = pts.reduce((a, p) => a + p[1], 0) / pts.length;
       const tA = mt - mx / slope, tB = mt + (MM.span - mx) / slope;
       for (const el of fit.children) line(el, px(tA), py(0), px(tB), py(MM.span));
     }
-    $('#mm-nyq-v').textContent = `${f(N)} cm/s (${f(S.nyqShare * 100)}% of E)`;
-    reading = `Slope of the first aliasing contour over the first ${MM.span} cm at this Nyquist limit: <b>${Number.isFinite(slope) ? `${f(slope)} cm/s` : 'the contour does not reach far enough'}</b>. ` +
+    $('#mm-nyq-v').textContent = `${f(N)} cm/s (${f(S.nyqShare * 100)}% of ${single ? 'the peak of the single wave' : 'E'})`;
+    $('#mm-show').disabled = single;
+    $('#mm-nyq').setAttribute('aria-label', `Nyquist limit as a percentage of ${single ? 'the peak of the single wave' : 'E'}`);
+    reading = single ? `E and A form one wave, so the Nyquist limit is set from the peak of that wave and no slope is fitted. Vp of the model: <b>${f(cur.Vp)} cm/s</b>.` : `Slope of the first aliasing contour over the first ${MM.span} cm at this Nyquist limit: <b>${Number.isFinite(slope) ? `${f(slope)} cm/s` : 'the contour does not reach far enough'}</b>. ` +
       `Vp of the model (Nyquist limit at half of E): <b>${f(cur.Vp)} cm/s</b>.`;
     overlay();
   }
