@@ -139,8 +139,15 @@ for (const p of PATIENTS) {
   q('ASE/EACVI lateral e′ cutoff', CUT.ep, 10, 0);
   q('septic cardiomyopathy Vp as found', c[0].Vp, 52, 0.5);
   q('septic cardiomyopathy Vp with the inotrope', S.septicCM.ino.Vp, 62, 0.5);
-  check('septic cardiomyopathy with the inotrope: LAP falls by less than 1 mmHg and E/Vp falls',
-    c[0].LAP - S.septicCM.ino.LAP > 0 && c[0].LAP - S.septicCM.ino.LAP < 1 && S.septicCM.ino.EVp < c[0].EVp, `${c[0].LAP.toFixed(2)} → ${S.septicCM.ino.LAP.toFixed(2)}`);
+  // the estimate and the pressure as the table shows them, to one decimal
+  const d1 = (x, y) => Math.round((Number(x.toFixed(1)) - Number(y.toFixed(1))) * 10) / 10;
+  check('septic cardiomyopathy with the inotrope: E rises, the estimate from E/Vp falls by 0.8 mmHg and mean LAP by 0.9 mmHg',
+    S.septicCM.ino.E > c[0].E && d1(c[0].pcwpVp, S.septicCM.ino.pcwpVp) === 0.8 && d1(c[0].LAP, S.septicCM.ino.LAP) === 0.9,
+    `E ${c[0].E.toFixed(1)} → ${S.septicCM.ino.E.toFixed(1)}, estimate ${c[0].pcwpVp.toFixed(2)} → ${S.septicCM.ino.pcwpVp.toFixed(2)}, LAP ${c[0].LAP.toFixed(2)} → ${S.septicCM.ino.LAP.toFixed(2)}`);
+  // the opening: in the dilated ventricle the estimate from E/Vp lies above mean LAP with 1 L removed and below it with 1 L added
+  check('dilated ventricle: E/Vp overestimates mean LAP with 1 L removed and underestimates it with 1 L added',
+    r0(h[-1000].pcwpVp) > r0(h[-1000].LAP) && r0(h[1000].pcwpVp) < r0(h[1000].LAP),
+    `${h[-1000].pcwpVp.toFixed(1)} against ${h[-1000].LAP.toFixed(1)}, ${h[1000].pcwpVp.toFixed(1)} against ${h[1000].LAP.toFixed(1)}`);
   // limitations
   q('dilated ventricle Vp as found', h[0].Vp, 38, 0.5);
   q('normal ventricle Vp', base('normal').Vp, 69, 0.5);
