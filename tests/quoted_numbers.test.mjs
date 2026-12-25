@@ -218,7 +218,7 @@ q('AR: 90/min RF %', ar90.lv.RF * 100, 48, 0.5); q('AR: LVEDP', ar.lv.EDP, 17, 0
   const hn = sim('hfpefNormo', P('hfpefNormo'));
   q('README: normotensive HFpEF MAP before the refit', T['preset:hfpefNormo'].map, 94.4, 0.05); q('README: normotensive HFpEF MAP', hn.hemo.MAP, 95.1, 0.05);
   q('README: visible Ees, normal', NORMAL.lvEes, 2.2, 1e-9); q('README: visible Ees, hypertensive HFpEF', P('hfpef').lvEes, 4.2, 1e-9); q('README: visible Ees, normotensive HFpEF', P('hfpefNormo').lvEes, 2.9, 1e-9); q('README: Ees of the septic scenario', P('septicCM').lvEes, 0.7, 1e-9);
-  q('README: septic scenario before the refit, LV Ea/Ees', T['preset:septicCM'].eaEes, 1.38, 0.005); q('README: septic scenario, LV Ea/Ees', sep.lv.EaEes, 1.46, 0.005);
+  q('README: septic scenario before the refit, LV Ea/Ees', T['preset:septicCM'].eaEes, 1.38, 0.005); q('README: septic scenario, LV Ea/Ees', sep.lv.EaEes, 1.46, 0.005); q('README: septic scenario, LV Ees with the reflex and the force-frequency relation', sep.lv.Ees, 0.91, 0.005); q('README: septic scenario, Ea', sep.lv.Ea, 1.33, 0.005);
   q('README: septic scenario at its earlier Ees of 0.75 after the refit, LV Ea/Ees', sim('sep75', { ...P('septicCM'), lvEes: 0.75, svr: 0.473, vStressed: 620 }).lv.EaEes, 1.35, 0.005);
   const hy = ['hfpef', 'cpcph', 'hfpefTachy'].map((id) => sim('hy' + id, P(id)).hemo), hy0 = ['hfpef', 'cpcph', 'hfpefTachy'].map((id) => T['preset:' + id]);
   q('README: hypertensive scenarios, lowest MAP', Math.min(...hy.map((h) => h.MAP)), 137, 0.5); q('README: hypertensive scenarios, highest MAP', Math.max(...hy.map((h) => h.MAP)), 151, 0.5);
