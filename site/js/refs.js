@@ -2206,6 +2206,61 @@ export const REFS = [
   "pages": "2278-84",
   "pmid": "16051709",
   "doi": "10.1152/japplphysiol.00713.2005"
+ },
+ {
+  "key": "razminia2004",
+  "authors": "Razminia M, Trivedi A, Molnar J, et al.",
+  "title": "Validation of a new formula for mean arterial pressure calculation: the new formula is superior to the standard formula",
+  "journal": "Catheter Cardiovasc Interv",
+  "year": 2004,
+  "volume": "63",
+  "pages": "419-25",
+  "pmid": "15558774",
+  "doi": "10.1002/ccd.20217"
+ },
+ {
+  "key": "hebert1995",
+  "authors": "Hébert JL, Lecarpentier Y, Zamani K, et al.",
+  "title": "Relation between aortic dicrotic notch pressure and mean aortic pressure in adults",
+  "journal": "Am J Cardiol",
+  "year": 1995,
+  "volume": "76",
+  "pages": "301-6",
+  "pmid": "7618629",
+  "doi": "10.1016/s0002-9149(99)80086-1"
+ },
+ {
+  "key": "gardin1984",
+  "authors": "Gardin JM, Burn CS, Childs WJ, Henry WL",
+  "title": "Evaluation of blood flow velocity in the ascending aorta and main pulmonary artery of normal subjects by Doppler echocardiography",
+  "journal": "Am Heart J",
+  "year": 1984,
+  "volume": "107",
+  "pages": "310-9",
+  "pmid": "6695664",
+  "doi": "10.1016/0002-8703(84)90380-6"
+ },
+ {
+  "key": "nichols1977",
+  "authors": "Nichols WW, Conti CR, Walker WE, Milnor WR",
+  "title": "Input impedance of the systemic circulation in man",
+  "journal": "Circ Res",
+  "year": 1977,
+  "volume": "40",
+  "pages": "451-8",
+  "pmid": "856482",
+  "doi": "10.1161/01.res.40.5.451"
+ },
+ {
+  "key": "laskey1990",
+  "authors": "Laskey WK, Parker HG, Ferrari VA, Kussmaul WG, Noordergraaf A",
+  "title": "Estimation of total systemic arterial compliance in humans",
+  "journal": "J Appl Physiol",
+  "year": 1990,
+  "volume": "69",
+  "pages": "112-9",
+  "pmid": "2394640",
+  "doi": "10.1152/jappl.1990.69.1.112"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));

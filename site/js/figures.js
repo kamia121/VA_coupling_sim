@@ -1,5 +1,5 @@
 // Static teaching figures generated from the same engine as the simulator.
-import { simulate, cardiacPhases, pvRelations } from './engine.js';
+import { simulate, cardiacPhases, pvRelations, NORMAL } from './engine.js';
 import { addExport, svgCapture, header, even } from './export.js';
 import { drawPlot, niceMax, svgEl } from './plot.js';
 import { PRESETS, presetById } from './presets.js';
@@ -86,7 +86,7 @@ function drawRange() {
 function drawEesFig() {
   const svg = document.getElementById('fig-ees');
   if (!svg) return;
-  const rs = [480, 700, 1100].map((vStressed) => simulate({ vStressed, baro: 0, coronary: 0 }));   // a caval occlusion: faster than the reflexes
+  const rs = [-225, -5, 395].map((dv) => simulate({ vStressed: NORMAL.vStressed + dv, baro: 0, coronary: 0 }));   // a caval occlusion: faster than the reflexes
   const p = rs[1].params, m = rs[1].lv, W = Math.max(340, Math.min(720, svg.parentElement.clientWidth || 640));
   const shades = [C.ref, C.cur, C.ref];
   drawPlot(svg, {

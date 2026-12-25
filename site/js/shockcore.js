@@ -25,7 +25,7 @@ export const SHOCK = [
   { id: 'septicCM', label: 'Septic shock with depressed Ees', params: P('septicCM'), hb: 11, sepsis: true,
     text: 'Vasoplegia with septic myocardial depression. MAP is borderline and cardiac output is lower than in pure vasoplegia, so ScvO₂ is lower and the PCO₂ gap is wider.' },
   { id: 'cardiogenic', label: 'Cardiogenic shock (acute LV failure)',
-    params: { lvEes: 0.6, lvV0: 15, lvBeta: 0.035, svr: 1.0, hr: 95, vStressed: 850, kFFR: 0 }, hb: 12.5,
+    params: { lvEes: 0.6, lvV0: 15, lvBeta: 0.035, svr: 0.979, hr: 95, vStressed: 910, kFFR: 0 }, hb: 12.5,
     text: 'An acute fall in LV Ees after a large infarction. Ea/Ees is high, cardiac output is low, and the LA pressure is high, so the LV–arterial interface uncouples and the congestion reaches the lungs.' },
   { id: 'peIschemia', label: 'Acute PE with RV ischemia', params: P('peIschemia'), hb: 13, since: 30,
     text: 'An abrupt rise in pulmonary vascular resistance (PVR) increases the load on a nonhypertrophied RV. The RV dilates, displacing the interventricular septum toward the LV. As RV wall stress and oxygen demand increase, coronary perfusion becomes inadequate and RV contractility (Ees) falls. The RV can no longer generate sufficient contractile force for its pulmonary arterial load. Right atrial pressure rises, producing systemic venous congestion. The patient is seen 30 minutes after the embolism.' },
@@ -35,7 +35,7 @@ export const SHOCK = [
     actions: [['drain', 'Drain 200 mL of pericardial fluid']],
     text: 'Pericardial fluid limits filling of every chamber, so diastolic pressures rise and equalize while the ventricles stay small.' },
   { id: 'lvoto', label: 'Dynamic LVOT obstruction',
-    params: { lvEes: 3.5, lvV0: 5, lvA: 0.35, lvBeta: 0.045, lvMass: 1.6, hr: 85, lvoto: 72, vStressed: 460, svr: 0.72 }, hb: 12,
+    params: { lvEes: 3.5, lvV0: 5, lvA: 0.35, lvBeta: 0.045, lvMass: 1.6, hr: 85, lvoto: 72, vStressed: 510, svr: 0.699 }, hb: 12,
     drugs: { dobutamine: 5 },
     text: 'A small, hypertrophied, hyperdynamic LV whose outflow narrows as it empties. Dobutamine was started for hypotension before an echo was done.' },
 ];
@@ -43,7 +43,7 @@ export const SHOCK_BY = Object.fromEntries(SHOCK.map((s) => [s.id, s]));
 
 // The smallest stressed volume the lab simulates, mL. Below it the circulation is not solved, so a
 // further loss changes nothing that is displayed.
-export const VS_MIN = 120;
+export const VS_MIN = 170;
 export const volumeExhausted = (pt) => pt.q.vStressed <= VS_MIN;
 
 export function createPatient(id) {
