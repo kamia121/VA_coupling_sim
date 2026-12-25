@@ -138,7 +138,7 @@ for (const p of PATIENTS) {
   q('vasoplegia lateral e′', v.ep, 7.1, 0.05);
   q('ASE/EACVI lateral e′ cutoff', CUT.ep, 10, 0);
   q('2025 ASE lateral e′ cutoff', CUT25.epLat, 7, 0);
-  check('vasoplegia lateral e′ lies within 0.15 cm/s of the 2025 criterion, which the page calls its boundary', Math.abs(v.ep - CUT25.epLat) < 0.15, v.ep.toFixed(2));
+  check('vasoplegia lateral e′, as displayed, is just above the 2025 criterion of 7 cm/s or less', +v.ep.toFixed(1) > CUT25.epLat && v.ep - CUT25.epLat < 0.15, v.ep.toFixed(2));
   q('septic cardiomyopathy Vp as found', c[0].Vp, 52, 0.5);
   q('septic cardiomyopathy Vp with the inotrope', S.septicCM.ino.Vp, 62, 0.5);
   q('septic cardiomyopathy E as found', c[0].E, 77, 0.5);
