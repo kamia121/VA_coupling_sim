@@ -41,6 +41,11 @@ export const SHOCK = [
 ];
 export const SHOCK_BY = Object.fromEntries(SHOCK.map((s) => [s.id, s]));
 
+// The smallest stressed volume the lab simulates, mL. Below it the circulation is not solved, so a
+// further loss changes nothing that is displayed.
+export const VS_MIN = 120;
+export const volumeExhausted = (pt) => pt.q.vStressed <= VS_MIN;
+
 export function createPatient(id) {
   const sc = SHOCK_BY[id] || SHOCK[0];
   const base = { ...NORMAL, ...sc.params };
@@ -51,7 +56,7 @@ export function createPatient(id) {
     boluses: [],                        // { kind, left (mL), rate (mL/min) }
     transient: 0, retained: 0, bled: 0, refill: 0, removed: 0, given: 0,
     bleed: sc.bleed || 0, ufRate: 0,    // mL/min, mL/h
-    pcdFluid: base.pcdFluid,
+    pcdFluid: base.pcdFluid, pcdRate: 0,   // mL, and mL/min of accumulation until drainage
     hbMass: (sc.hb ?? O2.hb) * BV0 / 100,
     lac: null, warm: null, r: null, out: null,
     log: [], hist: [],
@@ -74,7 +79,7 @@ function params(pt) {
       ...b,
       svr: b.svr * m.svr, lvEes: b.lvEes * m.ees, rvEes: b.rvEes * m.ees,
       hr: Math.min(180, Math.max(35, b.hr * m.hr)), pvr: b.pvr * m.pvr, tau: b.tau * m.tau,
-      vStressed: Math.max(120, b.vStressed + FS * dBV(pt) + m.vol),
+      vStressed: Math.max(VS_MIN, b.vStressed + FS * dBV(pt) + m.vol),
       pcdFluid: pt.pcdFluid,
     },
     m,
@@ -98,7 +103,11 @@ function lacInput(pt) {
 }
 
 // Advance the clock by dt minutes (sub-stepped at ≤ 1 min), then re-solve the circulation.
-export function advance(pt, dt) {
+// With solveAfter false only the drug levels, the volumes and the clock move, and the circulation
+// is left as last solved; `settle` then solves it. The circulation depends only on the drug levels
+// and volumes of the moment, so the two together give the state a run with a solve at every step
+// reaches, except for lactate, which integrates the perfusion of the last solve.
+export function advance(pt, dt, solveAfter = true) {
   const n = Math.max(1, Math.ceil(dt / 1)), h = dt / n;
   const leak = pt.sc.sepsis ? LEAK : null;
   const lin = lacInput(pt);
@@ -122,12 +131,25 @@ export function advance(pt, dt) {
     pt.bled += lost; pt.hbMass -= lost * hb;
     pt.refill += (0.3 * pt.bled - pt.refill) * (1 - Math.exp(-h / 90));
     pt.removed += pt.ufRate / 60 * h;
+    pt.pcdFluid += pt.pcdRate * h;
     pt.lac = lactateStep(pt.lac, h, lin);
     pt.t += h;
   }
+  if (!solveAfter) return pt.out;
   solve(pt);
   pt.out = readout(pt);
   record(pt);
+  return pt.out;
+}
+// An independent copy of a patient, so that a case can be replayed from the same starting point.
+export function clonePatient(pt) {
+  return { ...pt, base: { ...pt.base }, drugs: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, { ...v }])),
+    boluses: pt.boluses.map((b) => ({ ...b })), warm: pt.warm ? structuredClone(pt.warm) : null, log: [], hist: [] };
+}
+// Solve the circulation for the present drug levels and volumes, without adding to the history.
+export function settle(pt) {
+  solve(pt);
+  pt.out = readout(pt);
   return pt.out;
 }
 
@@ -147,7 +169,7 @@ export function setBleed(pt, v) { pt.bleed = Math.max(0, v); logEvent(pt, pt.ble
 export function setUF(pt, v) { pt.ufRate = Math.max(0, v); logEvent(pt, pt.ufRate ? `Fluid removal ${pt.ufRate} mL/h` : 'Fluid removal stopped'); }
 export function action(pt, id) {
   if (id === 'control') setBleed(pt, 0);
-  if (id === 'drain') { pt.pcdFluid = Math.max(0, pt.pcdFluid - 200); logEvent(pt, `Pericardial drainage 200 mL (${pt.pcdFluid.toFixed(0)} mL left)`); }
+  if (id === 'drain') { pt.pcdRate = 0; pt.pcdFluid = Math.max(0, pt.pcdFluid - 200); logEvent(pt, `Pericardial drainage 200 mL (${pt.pcdFluid.toFixed(0)} mL left)`); }
 }
 function fmtDose(v) { return v < 0.1 ? v.toFixed(3).replace(/0+$/, '') : v < 10 ? String(+v.toFixed(3)) : v.toFixed(0); }
 function logEvent(pt, text) { pt.log.push({ t: pt.t, text }); }

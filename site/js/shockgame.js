@@ -9,9 +9,10 @@
 // ward round (cardiac index below 1.5 L/min/m², mean LA pressure above 25 mmHg). They are practice
 // goals and not treatment targets.
 //
-// The review is written from what the displayed values did and from the treatments running at the
-// time. A sentence that names a direction is printed only when the values moved in that direction.
-import { createPatient, advance, setDrug, give, setUF, action } from './shockcore.js';
+// The review does not infer what a treatment did from the course of the case. It replays the case
+// without that treatment and compares the two patients at the same minute, so a direction is named
+// for a treatment only when leaving that treatment out moves the value the other way.
+import { createPatient, clonePatient, advance, settle, setDrug, give, setUF, action, volumeExhausted } from './shockcore.js';
 import { DRUG, FLUIDS } from './pharm.js';
 
 export const BUDGET = 60; // simulated minutes the learner has
@@ -22,7 +23,7 @@ export function shown(o, pt) {
   return {
     map: +o.map.toFixed(0), hr: +o.hr.toFixed(0), ci: +o.ci.toFixed(1), cvp: +o.cvp.toFixed(0), lap: +o.lap.toFixed(0),
     scvo2: +(o.svo2 * 100).toFixed(0), lac: +o.lac.toFixed(1), ea: +o.lvEaEes.toFixed(2), rv: +o.rvEesEa.toFixed(2),
-    hb: +o.hb.toFixed(1), bled: Math.round(pt.bled),
+    hb: +o.hb.toFixed(1), vti: +o.vti.toFixed(0), bled: Math.round(pt.bled),
   };
 }
 
@@ -30,35 +31,39 @@ export function shown(o, pt) {
 const U = {
   map: ['MAP', ' mmHg', 0], hr: ['heart rate', '/min', 0], ci: ['cardiac index', ' L/min/m²', 1], cvp: ['CVP', ' mmHg', 0],
   lap: ['mean LA pressure', ' mmHg', 0], scvo2: ['ScvO₂', '%', 0], lac: ['lactate', ' mmol/L', 1], ea: ['LV Ea/Ees', '', 2],
-  rv: ['RV Ees/Ea', '', 2], hb: ['hemoglobin', ' g/dL', 1],
+  rv: ['RV Ees/Ea', '', 2], hb: ['hemoglobin', ' g/dL', 1], vti: ['LVOT VTI', ' cm', 0], bled: ['blood loss', ' mL', 0],
 };
-const num = (k, v) => v.toFixed(U[k][2]);
+const num = (k, v) => (k === 'bled' ? Math.round(v).toLocaleString('en-US') : v.toFixed(U[k][2]));
 const val = (k, v) => `${num(k, v)}${U[k][1]}`;
 const mL = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)} L` : `${v} mL`);
 const big = (v) => v.toLocaleString('en-US');
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const count = (n, word) => `${WORDS[n] ?? n} ${word}${n === 1 ? '' : 's'}`;
-const mins = (t) => `${Math.round(t)} min`;
+// The clock adds steps of 2.5 min, so a minute such as 22.5 can arrive as 22.499999999999996.
+export const minute = (t) => Math.round(t + 1e-6);
+const mins = (t) => `${minute(t)} min`;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const list = (a) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 const names = (ids) => list(ids.map((id) => DRUG[id].name.toLowerCase()));
 
 const G = {
   map: { id: 'map', label: 'MAP at least 65 mmHg', short: 'MAP ≥ 65', ok: (s) => s.map >= 65, now: (s) => val('map', s.map) },
-  ci: { id: 'ci', label: 'Cardiac index at least 2.2 L/min/m²', short: 'CI ≥ 2.2', ok: (s) => s.ci >= 2.2, now: (s) => num('ci', s.ci) },
+  ci: { id: 'ci', label: 'Cardiac index at least 2.2 L/min/m²', short: 'CI ≥ 2.2', ok: (s) => s.ci >= 2.2, now: (s) => val('ci', s.ci) },
   scvo2: { id: 'scvo2', label: 'ScvO₂ at least 70%', short: 'ScvO₂ ≥ 70%', ok: (s) => s.scvo2 >= 70, now: (s) => val('scvo2', s.scvo2) },
+  vti: { id: 'vti', label: 'LVOT VTI at least 18 cm', short: 'VTI ≥ 18', ok: (s) => s.vti >= 18, now: (s) => val('vti', s.vti) },
   ea: { id: 'ea', label: 'LV Ea/Ees no higher than 1.36', short: 'LV Ea/Ees ≤ 1.36', ok: (s) => s.ea <= 1.36, now: (s) => num('ea', s.ea) },
-  drain: { id: 'drain', label: 'Pericardial fluid drained', short: 'Drained', ok: (s, g) => !!g.acts.drain, now: (s, g) => (g.acts.drain ? 'drained' : 'not yet') },
-  bleed: { id: 'bleed', label: 'Bleeding controlled', short: 'Bleeding controlled', ok: (s, g) => g.pt.bleed === 0, now: (s, g) => (g.pt.bleed ? `${g.pt.bleed} mL/min` : 'controlled') },
-  lac: { id: 'lac', label: 'Lactate lower than at takeover', short: 'Lactate lower', ok: (s, g) => s.lac < g.s0.lac, now: (s, g) => `${num('lac', s.lac)}, was ${num('lac', g.s0.lac)}` },
+  drain: { id: 'drain', label: 'Pericardial fluid drained', short: 'Drained', ok: (s, g) => !!g.acts.drain, now: (s, g) => (g.acts.drain ? 'drained' : 'not drained'), miss: () => 'the pericardial fluid is not drained' },
+  bleed: { id: 'bleed', label: 'Bleeding controlled', short: 'Bleeding controlled', ok: (s, g) => g.pt.bleed === 0, now: (s, g) => (g.pt.bleed ? `${g.pt.bleed} mL/min` : 'controlled'), miss: (s, g) => `the bleeding is not controlled (${g.pt.bleed} mL/min)` },
+  lac: { id: 'lac', label: 'Lactate lower than at takeover', short: 'Lactate lower', ok: (s, g) => s.lac < g.s0.lac, now: (s, g) => `${num('lac', s.lac)}, was ${num('lac', g.s0.lac)}`, miss: (s, g) => `lactate is not lower than at takeover (${num('lac', s.lac)} mmol/L, was ${num('lac', g.s0.lac)})` },
 };
 const L = {
-  ci: { id: 'ci', label: 'Cardiac index below 1.5 L/min/m²', short: 'CI < 1.5', hit: (s) => s.ci < 1.5, now: (s) => num('ci', s.ci) },
-  lap: { id: 'lap', label: 'Mean LA pressure above 25 mmHg', short: 'LAP > 25', hit: (s) => s.lap > 25, now: (s) => val('lap', s.lap) },
-  map: { id: 'map', label: 'MAP below 65 mmHg', short: 'MAP < 65', hit: (s) => s.map < 65, now: (s) => val('map', s.map) },
-  loss: { id: 'loss', label: 'Blood loss above 1.5 L', short: 'Loss > 1.5 L', hit: (s) => s.bled > 1500, now: (s) => `${big(s.bled)} mL` },
+  ci: { id: 'ci', label: 'Cardiac index below 1.5 L/min/m²', short: 'CI < 1.5', hit: (s) => s.ci < 1.5, now: (s) => val('ci', s.ci), k: 'ci', crossed: 'Cardiac index fell below 1.5 L/min/m²' },
+  lap: { id: 'lap', label: 'Mean LA pressure above 25 mmHg', short: 'LAP > 25', hit: (s) => s.lap > 25, now: (s) => val('lap', s.lap), k: 'lap', crossed: 'Mean LA pressure rose above 25 mmHg' },
+  map: { id: 'map', label: 'MAP below 65 mmHg', short: 'MAP < 65', hit: (s) => s.map < 65, now: (s) => val('map', s.map), k: 'map', crossed: 'MAP fell below 65 mmHg' },
+  loss: { id: 'loss', label: 'Blood loss above 1.5 L', short: 'Loss > 1.5 L', hit: (s) => s.bled > 1500, now: (s) => `${big(s.bled)} mL`, k: 'bled', crossed: 'Blood loss passed 1.5 L' },
 };
 
+export const EFFUSION_RATE = 0.5;   // mL/min of blood entering the pericardium in the tamponade case
 const run = (pt, minutes) => { for (let t = 0; t < minutes; t += 5) advance(pt, Math.min(5, minutes - t)); };
 
 // The cases, in the order they are offered. `setup` builds the starting situation on the lab's
@@ -67,42 +72,47 @@ const run = (pt, minutes) => { for (let t = 0; t < minutes; t += 5) advance(pt, 
 // the tests replay it, and the review quotes it.
 export const CASES = [
   { id: 'vasoplegia', title: 'Septic shock with low arteriolar tone',
-    // a lower arteriolar tone than the lab's vasoplegia patient, so that fluid alone does not hold a MAP of 65 mmHg
-    setup: (pt) => { pt.base.svr *= 0.8; run(pt, 5); },
-    story: (s) => `A patient in septic shock has a MAP of ${val('map', s.map)} with a cardiac index of ${val('ci', s.ci)}. Arteriolar tone is low and the LV has a normal Ees, so flow is high while the pressure that drives it through the organs is low.`,
-    goals: [G.map, G.ci], limits: [],
-    ref: { plan: [[0, { k: 'drug', id: 'norepinephrine', rate: 0.1 }]], end: { map: 73, ci: 5.2 },
+    // a lower arteriolar tone than the lab's vasoplegia patient, so that neither crystalloid nor red cells hold a MAP of 65 mmHg
+    setup: (pt) => { pt.base.svr *= 0.75; run(pt, 5); },
+    story: (s) => `A patient in septic shock has a MAP of ${val('map', s.map)} despite a cardiac index of ${val('ci', s.ci)}, with a heart rate of ${val('hr', s.hr)}. Arteriolar tone is low, and LV end-systolic elastance (Ees) is normal.`,
+    goals: [G.map, G.ci], limits: [], watch: ['map', 'ci', 'hr'],
+    ref: { plan: [[0, { k: 'drug', id: 'norepinephrine', rate: 0.1 }]], end: { map: 71, ci: 5.3 },
       text: (e) => `Norepinephrine at 0.1 µg/kg/min from takeover holds MAP at ${val('map', e.map)} with cardiac index at ${val('ci', e.ci)}.` } },
   { id: 'tamponade', title: 'Cardiac tamponade',
+    // blood keeps entering the pericardium until it is drained, so a longer wait costs cardiac output
+    setup: (pt) => { pt.pcdRate = EFFUSION_RATE; },
     unlock: { act: 'drain', at: 10, wait: 'Drainage is possible in', ready: 'Drainage is possible now.' },
-    story: (s) => `A patient has a pericardial effusion with tamponade. MAP is ${val('map', s.map)}, cardiac index is ${val('ci', s.ci)} and CVP is ${val('cvp', s.cvp)}. The operator and the drainage set arrive in 10 minutes, and until then the patient has to stay inside the limits.`,
-    goals: [G.drain, G.ci, G.map], limits: [L.ci, L.map],
+    story: (s) => `A patient has cardiac tamponade from a hemopericardium that is still accumulating. MAP is ${val('map', s.map)}, cardiac index is ${val('ci', s.ci)}, CVP is ${val('cvp', s.cvp)} and the heart rate is ${val('hr', s.hr)}. The operator and the drainage set arrive in 10 minutes.`,
+    drift: (g, at) => (g.acts.drain && g.acts.drain[0] <= at ? '' : `The hemopericardium had grown by ${Math.round(EFFUSION_RATE * at)} mL since takeover.`),
+    goals: [G.drain, G.ci, G.map], limits: [L.ci, L.map], watch: ['map', 'ci', 'cvp', 'hr'],
     ref: { plan: [[10, { k: 'act', id: 'drain' }]], end: { map: 95, ci: 2.8 },
       text: (e) => `With nothing given during the wait, drainage at 10 min takes MAP to ${val('map', e.map)} and cardiac index to ${val('ci', e.ci)}.` } },
   { id: 'cardiogenic', title: 'Cardiogenic shock',
-    story: (s) => `A patient with a large myocardial infarction has a cardiac index of ${val('ci', s.ci)}, a MAP of ${val('map', s.map)} and a mean LA pressure of ${val('lap', s.lap)}. Flow is low and the lungs are already congested, so both the cardiac index and the mean LA pressure have a limit in this case.`,
-    goals: [G.ci, G.map], limits: [L.lap, L.ci],
+    story: (s) => `A patient with a large myocardial infarction has a cardiac index of ${val('ci', s.ci)}, a MAP of ${val('map', s.map)}, a mean LA pressure of ${val('lap', s.lap)} and a heart rate of ${val('hr', s.hr)}. Cardiac output is low, and the lungs are already congested.`,
+    goals: [G.ci, G.map], limits: [L.lap, L.ci], watch: ['ci', 'map', 'lap', 'ea'],
     ref: { plan: [[0, { k: 'drug', id: 'dobutamine', rate: 5 }]], end: { ci: 2.5, lap: 20 },
       text: (e) => `Dobutamine at 5 µg/kg/min from takeover takes cardiac index to ${val('ci', e.ci)} and mean LA pressure to ${val('lap', e.lap)}.` } },
   { id: 'hemorrhage', title: 'Hemorrhagic shock',
     setup: (pt) => run(pt, 30),
     unlock: { act: 'control', at: 15, wait: 'Hemostasis is possible in', ready: 'Hemostasis is possible now.' },
-    story: (s) => `A previously healthy adult has bled 30 mL/min for 30 minutes after an injury, ${big(s.bled)} mL so far. MAP is still ${val('map', s.map)}, as the baroreflex holds the pressure while cardiac output falls. Hemostasis is possible 15 minutes from now, and the bleeding continues until then.`,
-    goals: [G.bleed, G.map, G.ci], limits: [L.loss, L.ci],
-    ref: { plan: [[0, { k: 'give', kind: 'blood' }], [0, { k: 'give', kind: 'blood' }], [15, { k: 'act', id: 'control' }]], end: { map: 90, ci: 2.7, hb: 14.0, bled: 1350 },
-      text: (e) => `Two units of red cells from takeover and hemostasis at 15 min leave cardiac index at ${val('ci', e.ci)} and hemoglobin at ${val('hb', e.hb)}, with a total loss of ${big(e.bled)} mL.` } },
+    // the case ends when the stressed volume reaches the smallest value the lab simulates
+    floor: true,
+    story: (s) => `A previously healthy adult has been bleeding at 30 mL/min for 30 minutes after an injury and has lost ${big(s.bled)} mL. MAP is ${val('map', s.map)} and the heart rate is ${val('hr', s.hr)}, as the baroreflex holds MAP while cardiac output falls. Cardiac index is ${val('ci', s.ci)}, and the LVOT velocity-time integral (VTI), the echocardiographic measure of stroke volume, is ${val('vti', s.vti)}. The bleeding continues until hemostasis, which becomes possible in 15 minutes.`,
+    goals: [G.bleed, G.map, G.ci, G.vti], limits: [L.loss, L.ci], watch: ['map', 'ci', 'vti', 'hb', 'bled'],
+    ref: { plan: [[0, { k: 'give', kind: 'blood' }], [0, { k: 'give', kind: 'blood' }], [15, { k: 'act', id: 'control' }]], end: { map: 90, ci: 2.7, vti: 19, hb: 14.0, bled: 1350 },
+      text: (e) => `Two units of red cells from takeover and hemostasis at 15 min leave LVOT VTI at ${val('vti', e.vti)}, cardiac index at ${val('ci', e.ci)} and hemoglobin at ${val('hb', e.hb)}, with a total loss of ${big(e.bled)} mL.` } },
   { id: 'peIschemia', title: 'Pulmonary embolism with RV ischemia',
     // a higher pulmonary vascular resistance than the lab's patient, which sits at the threshold of RV ischemia
     setup: (pt) => { pt.base.pvr *= 1.3; advance(pt, 0.01); },
-    story: (s) => `A patient with a large pulmonary embolism has a MAP of ${val('map', s.map)}, a cardiac index of ${val('ci', s.ci)} and a lactate of ${val('lac', s.lac)}. The RV is ischemic, as the aortic pressure that perfuses it is low while its wall stress is high. Lactate rises for as long as flow stays this low.`,
-    goals: [G.map, G.lac], limits: [],
+    story: (s) => `A patient with a large pulmonary embolism has a MAP of ${val('map', s.map)}, a cardiac index of ${val('ci', s.ci)}, a CVP of ${val('cvp', s.cvp)}, a heart rate of ${val('hr', s.hr)} and a lactate of ${val('lac', s.lac)}. The RV is ischemic, as aortic pressure is low while RV wall stress is high. The circulation has to be supported while reperfusion is arranged, and lactate rises for as long as cardiac output stays this low.`,
+    goals: [G.map, G.lac], limits: [], watch: ['map', 'ci', 'rv', 'cvp'],
     ref: { plan: [[0, { k: 'drug', id: 'norepinephrine', rate: 0.1 }]], end: { map: 87, ci: 1.7, rv: 0.34 },
       text: (e) => `Norepinephrine at 0.1 µg/kg/min from takeover takes MAP to ${val('map', e.map)}, RV Ees/Ea to ${num('rv', e.rv)} and cardiac index to ${val('ci', e.ci)}.` } },
   { id: 'septicCM', title: 'Septic shock with a depressed LV',
     setup: (pt) => { setDrug(pt, 'norepinephrine', 0.1); run(pt, 30); },
     running: ['Norepinephrine 0.1 µg/kg/min, started 30 min before takeover'],
-    story: (s) => `A patient in septic shock with myocardial depression has been on norepinephrine at 0.1 µg/kg/min for 30 minutes. MAP is ${val('map', s.map)}, while ScvO₂ is ${val('scvo2', s.scvo2)} and LV Ea/Ees is ${num('ea', s.ea)}. The pressure is adequate and the ventricle is still uncoupled from its arterial load.`,
-    goals: [G.map, G.scvo2, G.ea], limits: [],
+    story: (s) => `A patient with septic shock and myocardial depression has received norepinephrine at 0.1 µg/kg/min for 30 minutes. MAP is ${val('map', s.map)} and cardiac index is ${val('ci', s.ci)}, while ScvO₂ is ${val('scvo2', s.scvo2)}, lactate is ${val('lac', s.lac)} and LV Ea/Ees is ${num('ea', s.ea)}. LV Ees is low for the arterial load (Ea) that the ventricle ejects against.`,
+    goals: [G.map, G.scvo2, G.ea], limits: [], watch: ['map', 'ci', 'scvo2', 'ea'],
     ref: { plan: [[0, { k: 'drug', id: 'dobutamine', rate: 5 }]], end: { map: 87, scvo2: 74, ea: 1.09 },
       text: (e) => `Dobutamine at 5 µg/kg/min added to the norepinephrine takes LV Ea/Ees to ${num('ea', e.ea)} and ScvO₂ to ${val('scvo2', e.scvo2)}, with MAP at ${val('map', e.map)}.` } },
 ];
@@ -118,8 +128,8 @@ export function start(id) {
   for (const h of pt.hist) h.t -= lead;
   pt.t = 0;
   pt.log = (c.running || []).map((text) => ({ t: 0, text }));
-  const g = { c, pt, s0: shown(pt.out, pt), crossed: {}, heldFrom: null, over: false, end: null, events: [],
-    fluid: { crystalloid: 0, blood: 0 }, acts: {}, removed0: pt.removed };
+  const g = { c, pt, pt0: clonePatient(pt), s0: shown(pt.out, pt), crossed: {}, heldFrom: null, over: false, end: null, events: [],
+    fluid: { crystalloid: 0, blood: 0 }, acts: {}, removed0: pt.removed, trace: [snap(pt)] };
   return g;
 }
 export const elapsed = (g) => g.pt.t;
@@ -137,10 +147,12 @@ function treatments(g) {
 
 function judge(g) {
   const s = shown(g.pt.out, g.pt), t = g.pt.t;
+  g.trace.push(snap(g.pt));          // the patient as displayed at this minute, which the review quotes
   for (const l of g.c.limits) if (!(l.id in g.crossed) && l.hit(s, g)) g.crossed[l.id] = { t, s, ...treatments(g) };
   const at = g.c.goals.every((x) => x.ok(s, g));
   if (!at) g.heldFrom = null; else if (g.heldFrom === null) g.heldFrom = t;
-  if (at && t - g.heldFrom >= HOLD - 1e-9) { g.over = true; g.end = Object.keys(g.crossed).length ? 'recovered' : 'solved'; }
+  if (g.c.floor && volumeExhausted(g.pt)) { g.over = true; g.end = 'lost'; }
+  else if (at && t - g.heldFrom >= HOLD - 1e-9) { g.over = true; g.end = Object.keys(g.crossed).length ? 'recovered' : 'solved'; }
   else if (t >= BUDGET - 1e-9) { g.over = true; g.end = 'time'; }
 }
 
@@ -171,9 +183,9 @@ export function canAct(g, id) {
 export function apply(g, ev) {
   const pt = g.pt;
   if (g.over) return false;
-  if (ev.k === 'drug') setDrug(pt, ev.id, ev.rate);
+  if (ev.k === 'drug') { const was = pt.drugs[ev.id]?.rate; setDrug(pt, ev.id, ev.rate); if (pt.drugs[ev.id]?.rate === was) return true; ev = { ...ev, rate: pt.drugs[ev.id].rate }; }
   else if (ev.k === 'give') { give(pt, ev.kind); g.fluid[ev.kind]++; }
-  else if (ev.k === 'uf') setUF(pt, ev.v);
+  else if (ev.k === 'uf') { const was = pt.ufRate; setUF(pt, ev.v); if (pt.ufRate === was) return true; ev = { ...ev, v: pt.ufRate }; }
   else if (ev.k === 'act') {
     if (!canAct(g, ev.id)) return false;
     action(pt, ev.id); (g.acts[ev.id] ||= []).push(pt.t);
@@ -191,138 +203,344 @@ export function status(g) {
   const atGoal = goals.every((x) => x.met), clean = limits.every((x) => x.at === null);
   return { s, t, left: BUDGET - t, goals, limits, atGoal, clean, held: atGoal && g.heldFrom !== null ? t - g.heldFrom : 0,
     over: g.over, end: g.end, solved: g.end === 'solved',
-    unlock: u ? { act: u.act, wait: Math.max(0, u.at - t), done: !!g.acts[u.act], text: u } : null };
+    unlock: u ? { act: u.act, wait: u.at - t > 1e-9 ? u.at - t : 0, done: !!g.acts[u.act], text: u } : null };
 }
 
 // ---------- review ----------
-function facts(g) {
-  const pt = g.pt, st = status(g);
-  return { id: g.c.id, s0: g.s0, s: st.s, t: pt.t, ...treatments(g), rate: (id) => pt.drugs[id].rate, ce: (id) => pt.drugs[id].ce,
-    drained: !!g.acts.drain, controlled: g.acts.control ? g.acts.control[0] : null, bleeding: pt.bleed > 0,
-    // the last crystalloid bolus has run in and a further 15 minutes have passed, so its lasting effect shows
-    settled: (() => { const last = g.events.filter((e) => e.k === 'give' && e.kind === 'crystalloid').pop(); return !!last && pt.t - last.t >= FLUIDS.crystalloid.over + 15 - 1e-9; })(),
-    crossed: g.crossed, atGoal: st.atGoal, clean: st.clean, end: g.end, heldFrom: g.heldFrom, st };
-}
-const up = (f, k, by) => f.s[k] - f.s0[k] >= by - 1e-9;
-const dn = (f, k, by) => f.s0[k] - f.s[k] >= by - 1e-9;
-const flat = (f, k, by) => Math.abs(f.s[k] - f.s0[k]) <= by + 1e-9;
-// "MAP rose from 57 to 73 mmHg"
-function went(f, k) {
-  const a = f.s0[k], b = f.s[k], n = U[k][0];
-  return a === b ? `${n} stayed at ${val(k, b)}` : `${n} ${b > a ? 'rose' : 'fell'} from ${num(k, a)} to ${val(k, b)}`;
-}
-const pressorNames = (x) => names([...x.pressors, ...(x.epi ? ['epinephrine'] : [])]);
-const anyPressor = (x) => x.pressors.length > 0 || x.epi;
-const LEAK = 'Capillary leak moves most of each bolus out of the vessels within minutes';
-const SEPSIS_LAC = 'The lab gives its septic patients a lactate production that does not depend on oxygen delivery, so restoring the circulation does not clear it within the hour.';
-const epiLactate = (f) => (f.epi && up(f, 'lac', 0.3)
-  ? [`${cap(went(f, 'lac'))} on epinephrine. Part of this rise comes from β₂-adrenergic stimulation of aerobic glycolysis, which does not depend on perfusion.`] : []);
-const epiCoupling = (f) => (f.epi && !f.inotropes.length && Math.abs(f.s.ea - f.s0.ea) <= 0.08 * f.s0.ea
-  ? [`LV Ea/Ees is ${num('ea', f.s.ea)} on epinephrine, against ${num('ea', f.s0.ea)} at takeover. Epinephrine raises the vascular resistance and LV Ees together, so the ratio between Ea and Ees changes little.`] : []);
-const milrinoneSlow = (f) => (f.rate('milrinone') > 0 && f.rate('dobutamine') === 0 && f.ce('milrinone') < 0.9 * f.rate('milrinone') && !f.atGoal
-  ? [`Milrinone has a half-life of about 2 hours, so its effect is still building at ${mins(f.t)}.`] : []);
-
-const POINTS = {
-  vasoplegia(f) {
-    const out = [];
-    if (anyPressor(f) && up(f, 'map', 3)) {
-      out.push(`${cap(went(f, 'map'))} on ${pressorNames(f)}. Arteriolar tone is low in this patient, and a vasopressor raises the systemic vascular resistance, which sets MAP for a given flow.${
-        f.s.ci >= 2.2 ? ` ${f.s.ci === f.s0.ci ? `Cardiac index stayed at ${val('ci', f.s.ci)}` : `Cardiac index is ${val('ci', f.s.ci)}, against ${num('ci', f.s0.ci)} at takeover`}, as an LV with a normal Ees holds its output against the higher arterial load.` : ''}`);
+// A treatment is everything given of one kind: one drug, crystalloid, red cells, fluid removal, or a
+// bedside action. `events` are its entries in g.events, in order.
+const keyOf = (e) => (e.k === 'drug' ? `drug:${e.id}` : e.k === 'give' ? `give:${e.kind}` : e.k === 'uf' ? 'uf' : `act:${e.id}`);
+const dose = (v) => String(+v.toFixed(3));
+function treatmentsGiven(g) {
+  const by = new Map();
+  for (const e of g.events) { const k = keyOf(e); if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
+  return [...by].map(([key, events]) => {
+    const e0 = events[0], at = (e) => mins(e.t), t = { key, events, from: e0.t };
+    if (e0.k === 'drug') {
+      const d = DRUG[e0.id], name = d.name.toLowerCase(), r0 = g.pt0.drugs[e0.id].rate, last = events[events.length - 1].rate;
+      Object.assign(t, { id: e0.id, r0, last, dir: Math.sign((events.reduce((a, e) => Math.max(a, e.rate), 0) || 0) - r0) || -1,
+        label: `${d.name} ${events.map((e) => (e.rate ? `${dose(e.rate)} ${d.unit} from ${at(e)}` : `stopped at ${at(e)}`)).join(', ')}`,
+        ...(r0 > 0 ? { with: last ? `with ${name} at ${dose(last)} ${d.unit}` : `with ${name} stopped`, without: `with it left at ${dose(r0)} ${d.unit}`, lacking: `with ${name} left at ${dose(r0)} ${d.unit}`, row: `${d.name} left at ${dose(r0)}` }
+          : { with: `with the ${name}`, without: 'without it', lacking: `without the ${name}`, row: `Without ${name}` }) });
+    } else if (e0.k === 'give') {
+      const f = FLUIDS[e0.kind], n = events.length, blood = e0.kind === 'blood';
+      const times = [...new Set(events.map((e) => minute(e.t)))];
+      Object.assign(t, { kind: e0.kind, n, label: `${blood ? `Red cells, ${count(n, 'unit')}` : `Crystalloid, ${mL(n * f.vol)}`}, started at ${list(times.map(String))} min`,
+        ...(blood ? { with: 'with the red cells', without: 'without them', lacking: 'without the red cells', row: 'Without red cells' }
+          : { with: 'with the crystalloid', without: 'without it', lacking: 'without the crystalloid', row: 'Without crystalloid' }) });
+    } else if (e0.k === 'uf') {
+      Object.assign(t, { label: `Fluid removal ${events.map((e) => (e.v ? `at ${big(e.v)} mL/h from ${at(e)}` : `stopped at ${at(e)}`)).join(', ')}`, with: 'with the fluid removal', without: 'without it', lacking: 'without the fluid removal', row: 'Without fluid removal' });
+    } else {
+      Object.assign(t, e0.id === 'drain' ? { label: `Pericardial drainage at ${at(e0)}`, with: 'with drainage', without: 'without it', lacking: 'without drainage', row: 'Without drainage' }
+        : { label: `Hemostasis at ${at(e0)}`, with: 'with hemostasis', without: 'without it', lacking: 'without hemostasis', row: 'Without hemostasis' });
     }
-    if (f.cryst && !anyPressor(f) && !f.atGoal && f.s.map - f.s0.map <= 8) out.push(`After ${mL(f.cryst)} of crystalloid MAP is ${val('map', f.s.map)}, against ${num('map', f.s0.map)} at takeover. ${LEAK}, so the gain in stressed volume and in MAP is small${f.settled ? ' and does not last' : ''}.`);
-    if (f.inotropes.length && !anyPressor(f) && f.s.map <= f.s0.map) out.push(`MAP is ${val('map', f.s.map)} on ${names(f.inotropes)}, against ${num('map', f.s0.map)} at takeover. An inodilator lowers the systemic vascular resistance, which is already low in this patient, and cardiac index was ${val('ci', f.s0.ci)} before it was given.`);
-    out.push(...epiLactate(f));
-    if (f.atGoal && !f.epi && f.s.lac >= f.s0.lac) out.push(`Lactate is ${val('lac', f.s.lac)} and has not fallen. ${SEPSIS_LAC}`);
-    return out;
-  },
-  tamponade(f) {
-    const out = [], xc = f.crossed.ci, xm = f.crossed.map;
-    if (xc && anyPressor(xc) && xc.s.map > f.s0.map) out.push(`Cardiac index fell below 1.5 L/min/m² at ${mins(xc.t)}, on ${pressorNames(xc)} and with MAP at ${val('map', xc.s.map)}. A vasopressor raises the arterial load on a heart whose stroke volume is limited by its filling, so the pressure rises while the flow falls.`);
-    else if (!f.drained && anyPressor(f) && up(f, 'map', 3) && f.s.ci <= f.s0.ci) out.push(`${cap(went(f, 'map'))} on ${pressorNames(f)}, while cardiac index is ${val('ci', f.s.ci)}, against ${num('ci', f.s0.ci)} at takeover. A vasopressor raises the arterial load on a heart whose stroke volume is limited by its filling, so the pressure rises and the flow does not.`);
-    if (xm && (xm.ufOn || xm.dilators.length)) out.push(`MAP fell below 65 mmHg at ${mins(xm.t)}${xm.ufOn ? ', during fluid removal' : `, on ${names(xm.dilators)}`}. The heart fills against the pericardial pressure, and a lower venous pressure fills it less.`);
-    if (!f.drained && f.cryst && !anyPressor(f) && !f.inotropes.length && up(f, 'cvp', 1) && f.s.ci - f.s0.ci <= 0.2) out.push(`After ${mL(f.cryst)} of crystalloid ${went(f, 'cvp')} and cardiac index is ${val('ci', f.s.ci)}, against ${num('ci', f.s0.ci)} at takeover. The pericardium is already full, so added volume raises every diastolic pressure and little of it becomes stroke volume.`);
-    if (f.drained && up(f, 'ci', 0.3) && dn(f, 'cvp', 2)) out.push(`Drainage lowered the pericardial pressure, so the chambers fill again at a lower venous pressure. ${cap(went(f, 'ci'))} and ${went(f, 'cvp')}.`);
-    if (!f.drained && f.inotropes.length && up(f, 'ci', 0.3)) out.push(`${cap(went(f, 'ci'))} on ${names(f.inotropes)}${up(f, 'hr', 3) ? `, with the heart rate at ${val('hr', f.s.hr)}, against ${num('hr', f.s0.hr)} at takeover` : ''}. The drug raises the heart rate and empties the ventricles to a smaller end-systolic volume, so output rises while the filling is still limited from outside the heart.`);
-    if (!f.drained && !f.atGoal) out.push('The pericardial fluid is still in place, and filling is limited from outside the heart for as long as it remains.');
-    return out;
-  },
-  cardiogenic(f) {
-    const out = [], xl = f.crossed.lap, xc = f.crossed.ci;
-    if (f.inotropes.length && up(f, 'ci', 0.2) && dn(f, 'ea', 0.1)) {
-      out.push(`${cap(went(f, 'ci'))} on ${names(f.inotropes)}. The drug raises LV Ees, so the ventricle empties to a smaller end-systolic volume, and LV Ea/Ees fell from ${num('ea', f.s0.ea)} to ${num('ea', f.s.ea)}.${
-        dn(f, 'lap', 1) ? ` ${cap(went(f, 'lap'))}, as a ventricle that empties further fills at a lower pressure.` : ''}`);
-    }
-    out.push(...milrinoneSlow(f));
-    const PRESSOR = 'A vasopressor raises Ea, and an LV with a low Ees empties less against it, so its end-systolic volume and its filling pressure rise';
-    if (f.inotropes.length && f.pressors.length && up(f, 'ci', 0.2) && f.s.ci < 2.2) out.push(`${cap(names(f.pressors))} raises Ea at the same time, which limits the gain in stroke volume, and cardiac index is ${val('ci', f.s.ci)}.`);
-    if (xl && xl.pressors.length) out.push(`Mean LA pressure passed 25 mmHg at ${mins(xl.t)}, on ${names(xl.pressors)}. ${PRESSOR}.`);
-    else if (f.pressors.length && !f.inotropes.length && up(f, 'lap', 2)) out.push(`${cap(went(f, 'lap'))} on ${names(f.pressors)}. ${PRESSOR}.`);
-    if (xc && xc.pressors.length) out.push(`Cardiac index fell below 1.5 L/min/m² at ${mins(xc.t)}, on ${names(xc.pressors)} and with MAP at ${val('map', xc.s.map)}. The vasopressor raises MAP through resistance, and this LV ejects a smaller stroke volume against it.`);
-    out.push(...epiCoupling(f));
-    const FLUID = 'An LV with a low Ees gains little stroke volume from more filling, so the added volume raises LA pressure';
-    if (xl && xl.cryst && !xl.pressors.length) out.push(`Mean LA pressure passed 25 mmHg at ${mins(xl.t)}, after ${mL(xl.cryst)} of crystalloid. ${FLUID}.`);
-    else if (!xl && f.cryst && !anyPressor(f) && !f.inotropes.length && up(f, 'lap', 1) && f.s.ci - f.s0.ci <= 0.2) out.push(`After ${mL(f.cryst)} of crystalloid ${went(f, 'lap')} and cardiac index is ${val('ci', f.s.ci)}, against ${num('ci', f.s0.ci)} at takeover. ${FLUID}.`);
-    const alone = !f.inotropes.length && !anyPressor(f) && !f.cryst;
-    if (alone && f.dilators.includes('nitroprusside') && up(f, 'ci', 0.2) && dn(f, 'map', 2)) out.push(`${cap(went(f, 'ci'))} on nitroprusside, as it lowers Ea, and ${went(f, 'map')}.`);
-    if (alone && f.dilators.length === 1 && f.dilators[0] === 'nitroglycerin' && dn(f, 'lap', 2) && flat(f, 'ci', 0.2)) out.push(`${cap(went(f, 'lap'))} on nitroglycerin, with cardiac index at ${val('ci', f.s.ci)}. It moves blood into the capacitance veins, which lowers the filling pressure and adds little to forward flow.`);
-    if (alone && !f.dilators.length && f.uf > 0 && dn(f, 'lap', 2) && flat(f, 'ci', 0.1)) out.push(`Fluid removal lowered mean LA pressure from ${num('lap', f.s0.lap)} to ${val('lap', f.s.lap)} and left cardiac index at ${val('ci', f.s.ci)}. The congestion is less, and the low flow has the same cause as before.`);
-    out.push(...epiLactate(f));
-    return out;
-  },
-  hemorrhage(f) {
-    const out = [], xb = f.crossed.loss, at = CASE_BY.hemorrhage.unlock.at;
-    if (xb) out.push(`Blood loss passed 1.5 L at ${mins(xb.t)}, ${mins(xb.t - at)} after hemostasis became possible.`);
-    if (f.bleeding) out.push(`The bleeding is not controlled, and the loss has reached ${big(f.s.bled)} mL. ${f.t < at ? `Hemostasis is possible from ${mins(at)}.` : `Hemostasis has been possible since ${mins(at)}.`}${f.units || f.cryst ? ' Blood and fluid given before hemostasis replace volume that is still leaving.' : ''}`);
-    if (anyPressor(f) && dn(f, 'ci', 0.3) && f.s.map >= 65) out.push(`MAP is ${val('map', f.s.map)} on ${pressorNames(f)}, while cardiac index is ${val('ci', f.s.ci)}, against ${num('ci', f.s0.ci)} at takeover. A vasopressor holds the pressure by raising resistance and does not replace the blood that was lost, so flow stays low until volume is given.`);
-    if (f.units && !f.bleeding && f.s.ci >= 2.2) out.push(`${cap(count(f.units, 'unit'))} of red cells ${f.units === 1 ? 'stays' : 'stay'} in the circulation, so the stressed volume ${f.units === 1 ? 'it restores' : 'they restore'} is held. Cardiac index is ${val('ci', f.s.ci)} and hemoglobin is ${val('hb', f.s.hb)}.`);
-    if (f.cryst && dn(f, 'hb', 0.5)) out.push(`Hemoglobin is ${val('hb', f.s.hb)}, against ${num('hb', f.s0.hb)} at takeover, after ${mL(f.cryst)} of crystalloid. Most of a crystalloid bolus leaves the vessels within half an hour, so its gain in stressed volume is not held, and what remains dilutes the red cells.`);
-    if (!f.bleeding && !f.units && !anyPressor(f) && f.s.ci < f.s0.ci) out.push(`Bleeding was controlled at ${mins(f.controlled)}, after a total loss of ${big(f.s.bled)} mL. Cardiac index is ${val('ci', f.s.ci)}, against ${num('ci', f.s0.ci)} at takeover, as the blood lost has not been replaced and refill from the interstitium restores plasma volume slowly.`);
-    return out;
-  },
-  peIschemia(f) {
-    const out = [], perf = up(f, 'rv', 0.1) && up(f, 'ci', 0.3), P = anyPressor(f);
-    if (P && perf && up(f, 'map', 10)) out.push(`${cap(went(f, 'map'))} on ${pressorNames(f)}, and RV Ees/Ea rose from ${num('rv', f.s0.rv)} to ${num('rv', f.s.rv)}. The higher aortic pressure restores the coronary perfusion of the RV, its Ees recovers, and ${went(f, 'ci')}.`);
-    if (P && !perf && !f.inotropes.length && f.s.map < 65) out.push(`MAP is ${val('map', f.s.map)} on ${pressorNames(f)}. The aortic pressure is still too low to perfuse the RV, so RV Ees/Ea is ${num('rv', f.s.rv)} and cardiac index is ${val('ci', f.s.ci)}.`);
-    if (!P && f.pulm.length && perf) out.push(`RV Ees/Ea rose from ${num('rv', f.s0.rv)} to ${num('rv', f.s.rv)} on ${names(f.pulm)}, as a lower pulmonary vascular resistance lowers the Ea the RV ejects against. ${cap(went(f, 'ci'))} and ${went(f, 'map')}. The size of this response is illustrative, as part of the resistance in a patient is fixed obstruction that a vasodilator cannot lower.`);
-    if (f.cryst && !perf && up(f, 'cvp', 1)) out.push(`After ${mL(f.cryst)} of crystalloid ${went(f, 'cvp')} and cardiac index is ${val('ci', f.s.ci)}. The RV is already distended against a high pulmonary vascular resistance, so more volume raises its filling pressure and wall stress and adds no output.`);
-    if (f.uf > 0 && !perf && dn(f, 'map', 2)) out.push(`${cap(went(f, 'map'))} during fluid removal. The RV has failed from ischemia, and removing volume lowers the venous return of a heart that already ejects little.`);
-    if (f.inotropes.length && !perf) out.push(`MAP is ${val('map', f.s.map)} on ${names([...f.inotropes, ...f.pressors, ...(f.epi ? ['epinephrine'] : [])])}. An inodilator raises RV Ees and lowers the systemic vascular resistance, and the aortic pressure stays too low to perfuse the RV.`);
-    if (f.s.map >= 65 && f.s.lac >= f.s0.lac) out.push(`Lactate is ${val('lac', f.s.lac)}, against ${num('lac', f.s0.lac)} at takeover. It rose while flow was low, and it clears over tens of minutes once flow is restored.`);
-    return out;
-  },
-  septicCM(f) {
-    const out = [], ne = f.rate('norepinephrine'), other = f.pressors.filter((x) => x !== 'norepinephrine');
-    if (f.inotropes.length && dn(f, 'ea', 0.1) && up(f, 'scvo2', 2) && up(f, 'ci', 0.2)) out.push(`LV Ea/Ees fell from ${num('ea', f.s0.ea)} to ${num('ea', f.s.ea)} on ${names(f.inotropes)}, as the drug raises LV Ees. ${cap(went(f, 'ci'))}, so the tissues extract a smaller share of the oxygen delivered and ${went(f, 'scvo2')}.`);
-    out.push(...milrinoneSlow(f));
-    if ((ne > 0.1 + 1e-9 || other.length) && !f.inotropes.length && !f.epi && up(f, 'ea', 0.05) && dn(f, 'scvo2', 1) && dn(f, 'ci', 0.1)) out.push(`${cap(went(f, 'map'))} with more vasoconstriction, and ${went(f, 'scvo2')}. A higher Ea limits ejection from an LV with a low Ees, so ${went(f, 'ci')} and the tissues extract more of the oxygen delivered.`);
-    if (ne < 0.1 - 1e-9 && !other.length && !f.inotropes.length && !f.epi && dn(f, 'ea', 0.05) && f.s.ea > 1.36) out.push(`LV Ea/Ees fell from ${num('ea', f.s0.ea)} to ${num('ea', f.s.ea)} with ${ne === 0 ? 'norepinephrine stopped' : 'less norepinephrine'}, as Ea is lower. LV Ees has not changed, so the ratio stays above 1.36${dn(f, 'map', 3) ? `, and ${went(f, 'map')}` : ''}.`);
-    if (f.cryst && Math.abs(ne - 0.1) < 1e-9 && !other.length && !f.inotropes.length && !f.epi && flat(f, 'ea', 0.04) && flat(f, 'ci', 0.2)) out.push(`After ${mL(f.cryst)} of crystalloid LV Ea/Ees is ${num('ea', f.s.ea)} and cardiac index is ${val('ci', f.s.ci)}. More filling does not raise the Ees of the LV, and capillary leak moves most of each bolus out of the vessels.`);
-    out.push(...epiCoupling(f), ...epiLactate(f));
-    if (f.atGoal && !f.epi && f.s.lac >= f.s0.lac) out.push(`Lactate is ${val('lac', f.s.lac)} and has not fallen. ${SEPSIS_LAC}`);
-    return out;
-  },
-};
+    return t;
+  });
+}
 
-// The review shown when a case ends: a verdict, the goal values at takeover and now, what the
-// treatments did, and one sequence that reaches the goal.
-export function review(g) {
-  const f = facts(g), st = f.st, c = g.c;
-  const unmet = st.goals.filter((x) => !x.met).map((x) => `${x.label} (now ${x.now})`);
-  const crossedText = st.limits.filter((x) => x.at !== null).map((x) => `${x.label} at ${mins(x.at)}`);
-  let head, text;
-  if (g.end === 'solved') { head = 'Goals held'; text = `Every goal was met from ${mins(g.heldFrom)} and held for ${HOLD} minutes, with no limit crossed.`; }
-  else if (g.end === 'recovered') { head = 'Goals held, after a limit was crossed'; text = `Every goal was met from ${mins(g.heldFrom)} and held for ${HOLD} minutes. Limit crossed on the way: ${list(crossedText)}.`; }
-  else {
-    head = g.end === 'time' ? 'Time is up' : `Stopped at ${mins(f.t)}`;
-    text = st.atGoal ? `Every goal is met and has held for ${mins(st.held)} of the ${HOLD} the case asks for.` : `Not met: ${list(unmet)}.`;
-    if (crossedText.length) text += ` Limit crossed: ${list(crossedText)}.`;
+// One patient as the comparison reads it: the engine's output, the values as displayed, and the
+// resistance after the baroreflex.
+const snap = (pt) => ({ raw: pt.out, s: shown(pt.out, pt), t: pt.t, bled: pt.bled, svr: pt.r.eff.svr, vs: pt.q.vStressed, floor: volumeExhausted(pt),
+  ce: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, v.ce])), rate: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, v.rate])),
+  left: Object.fromEntries(['crystalloid', 'blood'].map((kind) => [kind, pt.boluses.filter((x) => x.kind === kind).reduce((sum, x) => sum + x.left, 0)])) });
+
+// The same case replayed from takeover with some treatments left out, read at the given minutes.
+// Only the drug levels, the volumes and the clock are stepped between the reads, and the circulation
+// is solved once at each read, which gives the values of a run solved every minute (see `advance`).
+// Lactate integrates the whole course, so it is not read here.
+function replayWithout(g, drop, times) {
+  const pt = clonePatient(g.pt0), evs = g.events.filter((e) => !drop(e)), out = [];
+  let i = 0;
+  for (const T of times) {
+    for (; i < evs.length && evs[i].t <= T + 1e-9; i++) {
+      const e = evs[i];
+      advance(pt, Math.max(0, e.t - pt.t), false);
+      if (e.k === 'drug') setDrug(pt, e.id, e.rate); else if (e.k === 'give') give(pt, e.kind); else if (e.k === 'uf') setUF(pt, e.v); else action(pt, e.id);
+    }
+    advance(pt, Math.max(0, T - pt.t), false);
+    settle(pt);
+    out.push(snap(pt));
   }
-  const keys = [...new Set([...c.goals, ...c.limits].map((x) => x.id).filter((k) => k in U))];
-  for (const k of ['map', 'ci']) if (!keys.includes(k)) keys.push(k);
-  const rows = keys.map((k) => [cap(U[k][0]), val(k, f.s0[k]), val(k, f.s[k])]);
-  const points = POINTS[c.id](f);
-  if (!points.length) points.push(g.events.length ? 'The treatments given moved the displayed values too little for a mechanism to be named.' : 'No treatment was given during the case.');
-  return { head, text, good: g.end === 'solved', rows, points, path: c.ref.text(c.ref.end), t: f.t };
+  return out;
+}
+
+// Smallest difference between the patients with and without a treatment that the review calls a
+// direction. The displayed values are quoted whenever they differ; a mechanism is named only for a
+// difference of at least this size.
+const TH = { map: 3, hr: 3, ci: 0.1, cvp: 1.5, lap: 1.5, scvo2: 2, ea: 0.08, rv: 0.05, hb: 0.3, vti: 1, bled: 50 };
+const RAW = { map: (o) => o.map, hr: (o) => o.hr, ci: (o) => o.ci, cvp: (o) => o.cvp, lap: (o) => o.lap, scvo2: (o) => o.svo2 * 100, ea: (o) => o.lvEaEes, rv: (o) => o.rvEesEa, hb: (o) => o.hb, vti: (o) => o.vti };
+const rawOf = (k, x) => (k === 'bled' ? x.bled : RAW[k](x.raw));
+// +1 when the value is higher with the treatment than without it, −1 when lower, 0 when the same.
+function effect(k, a, b) {
+  const x = rawOf(k, a), y = rawOf(k, b);
+  return a.s[k] === b.s[k] || Math.abs(x - y) < TH[k] ? 0 : Math.sign(x - y);
+}
+// The determinants behind those values, with (a) and without (b) the treatment: stroke volume, heart
+// rate, systemic vascular resistance, LV arterial elastance (Ea), LV and RV Ees, and the share of
+// RV Ees that ischemia leaves (1 when there is none).
+function determinants(a, b) {
+  const rel = (x, y) => (x - y) / Math.abs(y), dir = (d, th) => (d >= th ? 1 : d <= -th ? -1 : 0), ea = (o) => o.lvEaEes * o.lvEes;
+  const byRate = Math.abs(rel(a.raw.hr, b.raw.hr)) >= 0.6 * Math.abs(rel(a.raw.ci, b.raw.ci));   // the heart rate carries most of the difference in cardiac index
+  return {
+    byRate, relSv: rel(a.raw.sv, b.raw.sv), relCvp: rel(a.raw.cvp, b.raw.cvp), sv: dir(rel(a.raw.sv, b.raw.sv), 0.03), hr: dir(a.raw.hr - b.raw.hr, 3), svr: dir(rel(a.svr, b.svr), 0.05), ea: dir(rel(ea(a.raw), ea(b.raw)), 0.05),
+    lvEes: dir(rel(a.raw.lvEes, b.raw.lvEes), 0.05), rvEes: dir(rel(a.raw.rvEes, b.raw.rvEes), 0.05), isch: dir(a.raw.ischR - b.raw.ischR, 0.03),
+    ischL: dir(a.raw.ischL - b.raw.ischL, 0.03), vs: dir(rel(a.vs, b.vs), 0.02),
+  };
+}
+
+const FILL = {
+  cardiogenic: 'An LV with a low Ees gains less than a tenth in stroke volume from more filling, and the added volume raises the mean LA pressure',
+  tamponade: 'The pericardial fluid limits filling, so the added volume raises the CVP in a larger proportion than the stroke volume',
+  peIschemia: 'The RV is already distended against a high pulmonary vascular resistance, so the added volume raises its filling pressure without a larger stroke volume',
+};
+const LOAD = {
+  cardiogenic: 'An LV with a low Ees ejects a smaller stroke volume against the higher Ea',
+  septicCM: 'An LV with a low Ees ejects a smaller stroke volume against the higher Ea',
+  tamponade: 'A heart whose filling is limited by pericardial fluid ejects a smaller stroke volume against the higher Ea',
+};
+// What a drug acts on at its level in the snapshot `a`, from its targets in pharm.js.
+function drugActs(t, a) {
+  const d = DRUG[t.id], fx = d.fx, ce = t.dir < 0 ? t.r0 : a.ce[t.id], E = ce / (d.ec50 + ce), sg = t.dir < 0 ? -1 : 1;
+  const raises = [], lowers = [], say = [], put = (v, what) => (v * sg > 0 ? raises : lowers).push(what);
+  if (Math.abs((fx.svr || 0) * E) >= 0.04) put(fx.svr, 'the systemic vascular resistance');
+  if (Math.abs((fx.ees || 0) * E) >= 0.04) put(fx.ees, 'LV and RV Ees');
+  if (Math.abs((fx.hr || 0) * E) >= 0.04) put(fx.hr, 'the heart rate');
+  if (Math.abs((fx.pvr || 0) * E) >= 0.04) put(fx.pvr, 'the pulmonary vascular resistance');
+  if (raises.length) say.push(`raises ${list(raises)}`);
+  if (lowers.length) say.push(`lowers ${list(lowers)}`);
+  const vol = (fx.vol || 0) * E * sg;
+  if (Math.abs(vol) >= 40) say.push(vol > 0 ? 'moves blood from the unstressed veins into the stressed volume' : 'moves blood from the stressed volume into the capacitance veins');
+  const who = t.dir < 0 ? `${t.last === 0 ? 'Stopping' : 'Reducing'} ${d.name.toLowerCase()}` : d.name;
+  return { text: say.length ? `${who} ${list(say)}.` : '', vol, svr: (fx.svr || 0) * sg, ees: (fx.ees || 0) * sg, hr: (fx.hr || 0) * sg, pvr: Math.abs((fx.pvr || 0) * E) >= 0.04 ? fx.pvr * sg : 0 };
+}
+
+// A comparison patient is solved once at the minute read, and the patient as played at every tick,
+// so the two can differ by a unit of the last digit of a ratio. A smaller difference is not quoted.
+const FINE = { ea: 0.02, rv: 0.02 };
+// The displayed values with (a) and without (b) a treatment at one minute. The differences large
+// enough to carry a direction are quoted, or else every value that differs on the display. `pairs`
+// lists what the sentence quotes, for the tests.
+function values(t, a, b, f) {
+  if (a.floor) return { pairs: [], text: `At ${mins(a.t)} the stressed volume has fallen to the smallest value the simulator represents ${t.with} and ${b.floor ? '' : 'not '}${t.without}, so no values are compared.` };
+  if (b.floor) return { pairs: [], text: `${cap(t.lacking)} the blood loss is ${big(Math.round(b.bled))} mL at ${mins(a.t)} and the stressed volume has fallen to the smallest value the simulator represents, so no values are compared.` };
+  const keys = [...new Set([...f.judged, ...f.watch, 'map', 'ci'])].filter((k) => a.s[k] !== b.s[k] && Math.abs(rawOf(k, a) - rawOf(k, b)) >= (FINE[k] || 0));
+  const clear = keys.filter((k) => effect(k, a, b)), moved = (clear.length ? clear : keys).slice(0, 4), same = [...new Set([...f.judged, 'map', 'ci'])];
+  const pairs = (moved.length ? moved : same).map((k) => ({ k, with: a.s[k], without: b.s[k], raw: rawOf(k, b) }));
+  return { pairs, text: moved.length
+    ? `At ${mins(a.t)} ${list(moved.map((k, i) => (i ? `${U[k][0]} is ${num(k, a.s[k])} against ${val(k, b.s[k])}` : `${U[k][0]} is ${val(k, a.s[k])} ${t.with} and ${val(k, b.s[k])} ${t.without}`)))}.`
+    : `At ${mins(a.t)} ${list(same.map((k) => U[k][0]))} ${same.length > 1 ? 'are' : 'is'} the same ${t.with} as ${t.without}.` };
+}
+
+// The mechanisms that the determinants support for the difference a treatment makes at one minute,
+// between the patient with it (a) and without it (b). Each sentence is printed only when the
+// quantities it names differ in the direction it states.
+function mechanism(t, a, b, f, brief = false) {
+  if (a.floor || b.floor) return [];
+  const E = (k) => effect(k, a, b), D = determinants(a, b), id = f.id, pe = id === 'peIschemia', ci = E('ci'), lines = [];
+  // ischemia of either ventricle sets its Ees, so it is named first
+  const ischemia = () => {
+    if (D.ischL < 0 && D.lvEes < 0) lines.push(`${b.raw.ischL < 0.97 ? 'LV ischemia is worse' : 'The LV is ischemic'} ${t.with}, as its oxygen demand exceeds its coronary supply, and LV Ees is lower.`);
+    else if (D.ischL > 0 && D.lvEes > 0) lines.push(`LV ischemia is less ${t.with}, and LV Ees is higher.`);
+    if (!pe && D.isch < 0 && D.rvEes < 0) lines.push(`${b.raw.ischR < 0.97 ? 'RV ischemia is worse' : 'The RV is ischemic'} ${t.with}, as its oxygen demand exceeds its coronary supply, and RV Ees is lower.`);
+    else if (!pe && D.isch > 0 && D.rvEes > 0) lines.push(`RV ischemia is less ${t.with}, and RV Ees is higher.`);
+  };
+  const oxygen = () => {
+    if (!brief && f.watch.includes('scvo2') && ci && E('scvo2') === ci) lines.push(`With a ${ci > 0 ? 'higher' : 'lower'} cardiac output the tissues extract a ${ci > 0 ? 'smaller' : 'larger'} share of the oxygen delivered.`);
+  };
+  if (t.id) {
+    const d = drugActs(t, a);
+    if (d.svr > 0 && D.svr > 0 && E('map') > 0) lines.push(`MAP is higher because the systemic vascular resistance ${ci > 0 ? 'and the cardiac index are higher' : ci < 0 ? 'is higher, although cardiac index is lower' : 'is higher'}.`);
+    if (d.svr < 0 && D.svr < 0 && E('map') < 0) lines.push(`MAP is lower because the systemic vascular resistance ${ci > 0 ? 'is lower, although cardiac index is higher' : ci < 0 ? 'and the cardiac index are lower' : 'is lower'}.`);
+    ischemia();
+    // the RV in pulmonary embolism
+    if (pe && D.isch > 0 && D.rvEes > 0) lines.push(`RV ischemia is less ${t.with}${d.svr > 0 && E('map') > 0 ? ', as the higher aortic pressure raises the coronary perfusion of the RV' : ''}, and RV Ees is higher.`);
+    else if (pe && D.isch < 0 && D.rvEes < 0) lines.push(`RV ischemia is worse ${t.with}${d.svr < 0 && E('map') < 0 ? ', as the lower aortic pressure lowers the coronary perfusion of the RV' : ''}, and RV Ees is lower.`);
+    else if (pe && d.svr > 0 && E('map') > 0 && a.raw.ischR < 0.97) lines.push('The RV is still ischemic at this aortic pressure.');
+    // stroke volume and heart rate behind a difference in cardiac index
+    if (!pe && D.sv < 0 && d.svr > 0 && D.svr > 0 && D.ea > 0) lines.push(`${LOAD[id] || 'The LV ejects a smaller stroke volume against the higher Ea'}${E('lap') > 0 ? ', and the mean LA pressure is higher' : ''}.`);
+    else if (D.sv < 0 && d.vol <= -100 && d.svr <= 0 && a.vs < b.vs && !(pe && D.isch) && !D.ischL) lines.push('Venous return and stroke volume are lower with the smaller stressed volume.');
+    else if (D.sv < 0 && D.lvEes < 0 && (d.ees < 0 || D.ischL < 0)) lines.push('The LV ejects a smaller stroke volume with the lower Ees.');
+    else if (ci < 0 && D.hr < 0 && D.byRate && D.sv >= 0 && d.hr >= 0 && E('map') > 0) lines.push(`Cardiac index is lower because the baroreflex slows the heart rate at the higher MAP, and stroke volume is ${D.sv ? 'larger' : 'unchanged'}.`);
+    if (pe && D.sv > 0 && d.ees > 0 && D.rvEes > 0 && !D.isch) lines.push('With a higher RV Ees the RV ejects a larger stroke volume against the pulmonary vascular resistance.');
+    else if (!pe && D.sv > 0 && d.ees > 0 && D.lvEes > 0) lines.push(`With a higher LV Ees the LV ejects a larger stroke volume${E('lap') < 0 ? ' and fills at a lower mean LA pressure' : ''}.`);
+    else if (!pe && D.sv > 0 && d.svr < 0 && D.svr < 0 && D.ea < 0) lines.push('The LV ejects a larger stroke volume against the lower Ea.');
+    else if (!pe && !D.sv && d.svr > 0 && d.ees > 0 && D.ea > 0 && D.lvEes > 0) lines.push('The higher LV Ees is offset by the higher Ea, and stroke volume is unchanged.');
+    else if (ci < 0 && d.hr < 0 && D.hr < 0 && D.byRate && D.sv >= 0) lines.push(`Cardiac index is lower because the heart rate is lower, and stroke volume is ${D.sv ? 'larger' : 'unchanged'}.`);
+    else if (ci > 0 && D.hr > 0 && D.byRate && D.sv <= 0) lines.push(`Cardiac index is higher because the heart rate is higher, and stroke volume is ${D.sv ? 'smaller' : 'unchanged'}.`);
+    if (!D.sv && d.vol <= -100 && !d.ees && E('lap') < 0) lines.push('With a smaller stressed volume the LV fills at a lower mean LA pressure, and stroke volume is unchanged.');
+    if (d.pvr < 0 && !d.ees && d.svr >= 0 && E('rv') > 0) lines.push(`The RV ejects against a lower pulmonary vascular resistance.${pe ? ' The size of this response is illustrative, as part of the resistance in a patient is fixed obstruction that a vasodilator cannot lower.' : ''}`);
+    oxygen();
+    if (id === 'septicCM' && t.id === 'norepinephrine' && t.dir < 0 && E('ea') < 0 && a.s.ea > 1.36 && D.lvEes <= 0) lines.push(`Ea is lower with the lower resistance while LV Ees stays low, so LV Ea/Ees is ${num('ea', a.s.ea)} and stays above 1.36.`);
+  } else if (t.kind) {
+    ischemia();
+    if (pe && D.isch < 0 && D.rvEes < 0) lines.push(`RV ischemia is worse ${t.with}, and RV Ees is lower.`);
+    // the case's own sentence is printed only when the run bears out what it says of stroke volume
+    const fits = { cardiogenic: E('lap') > 0 && D.relSv < 0.1, tamponade: E('cvp') > 0 && D.relCvp > D.relSv, peIschemia: E('cvp') > 0 && D.sv <= 0 }[id];
+    if (fits) lines.push(`${FILL[id]}.`);
+    else if (D.sv > 0 && a.vs > b.vs) lines.push('Venous return and stroke volume are higher with the larger stressed volume.');
+    else if (D.sv <= 0 && (E('lap') > 0 || E('cvp') > 0)) lines.push('The added volume raises the filling pressures without a larger stroke volume.');
+    oxygen();
+    if (!brief && t.kind === 'crystalloid' && E('hb') < 0) lines.push('The crystalloid that stays in the vessels dilutes the red cells.');
+  } else if (t.key === 'uf') {
+    ischemia();
+    if (pe && D.isch > 0 && D.rvEes > 0) lines.push(`RV ischemia is less ${t.with}, and RV Ees is higher.`);
+    else if (D.sv < 0 && a.vs < b.vs) lines.push('Venous return and stroke volume are lower with the smaller stressed volume.');
+    else if (!D.sv && (E('lap') < 0 || E('cvp') < 0)) lines.push('The filling pressures are lower, and stroke volume is unchanged.');
+    oxygen();
+  } else if (t.key === 'act:control') {
+    ischemia();
+    if (D.sv > 0 && a.vs > b.vs) lines.push('Venous return and stroke volume are higher with the larger stressed volume.');
+  } else ischemia();
+  return lines;
+}
+
+// One treatment in the review: what it is, what it acts on, the displayed values with and without
+// it at the end of the run, and the mechanisms for the differences. `pairs` and `claims` list the
+// values and the mechanisms the lines state, each with its minute, for the tests.
+function explain(t, f) {
+  const a = f.now, b = t.cf, lines = [], pairs = [], claims = [];
+  const at = (x, y, also) => {           // the values and the mechanisms at one minute
+    const v = values(t, x, y, f), m = mechanism(t, x, y, f).filter((line) => !lines.includes(line));
+    for (const minute of [x.t, ...(also ? [also] : [])]) pairs.push(...v.pairs.map((q) => ({ key: t.key, at: minute, ...q })));
+    claims.push(...m.map((text) => ({ key: t.key, at: x.t, text })));
+    lines.push(also ? v.text.replace(/^At \d+ min /, `At ${mins(also)} and at ${mins(x.t)} `) : v.text, ...m);
+  };
+  if (t.id) {
+    const d = drugActs(t, a);
+    if (d.text) lines.push(d.text);
+    at(a, b);
+    if (t.id === 'milrinone' && a.rate.milrinone > 0 && a.ce.milrinone < 0.9 * a.rate.milrinone) lines.push(`Milrinone has a half-life of about 2 hours, so its effect is still building at ${mins(a.t)}.`);
+    if (t.id === 'epinephrine' && a.rate.epinephrine > 0) lines.push(`${f.s.lac - f.s0.lac >= 0.3 - 1e-9 ? `Lactate rose from ${num('lac', f.s0.lac)} to ${val('lac', f.s.lac)}. ` : ''}Part of the lactate under epinephrine is produced aerobically through β₂-adrenergic stimulation and does not depend on perfusion.`);
+  } else if (t.kind) {
+    const blood = t.kind === 'blood', left = a.left[t.kind], rest = (v) => v.replace(/^At \d+ min /, '');
+    lines.push(blood ? 'Red cells stay in the vessels, so the stressed volume they add is held.'
+      : f.sepsis ? 'With the capillary leak of sepsis, about a tenth of a crystalloid bolus is still in the vessels 20 minutes after the infusion ends.'
+        : 'About a fifth of a crystalloid bolus is still in the vessels half an hour after the infusion ends.');
+    if (left >= 1) lines.push(`At ${mins(a.t)} ${big(Math.round(left))} mL of the ${blood ? 'red cells' : 'crystalloid'} has not yet run in.`);
+    if (t.peak) lines.push(`The last ${blood ? 'unit' : 'bolus'} had run in by ${mins(t.peak.a.t)}.`);
+    // the same values at both minutes are given once
+    if (t.peak && rest(values(t, t.peak.a, t.peak.b, f).text) === rest(values(t, a, b, f).text)) at(a, b, t.peak.a.t);
+    else { if (t.peak) at(t.peak.a, t.peak.b); at(a, b); }
+  } else if (t.key === 'uf') {
+    lines.push('Fluid removal lowers the stressed volume.');
+    at(a, b);
+  } else if (t.key === 'act:drain') {
+    const fills = !a.floor && !b.floor && effect('cvp', a, b) < 0 && determinants(a, b).sv > 0;
+    lines.push(`Drainage lowers the pericardial pressure${fills ? ', so the chambers fill to a larger volume at a lower venous pressure' : ''}.`);
+    if (fills) claims.push({ key: t.key, at: a.t, text: 'fill to a larger volume at a lower venous pressure' });
+    at(a, b);
+  } else {
+    lines.push(`Hemostasis stopped the loss at ${big(Math.round(a.bled))} mL.`);
+    at(a, b);
+  }
+  return { label: t.label, lines, pairs, claims };
+}
+
+// The review shown when a case ends: a verdict, a table of the patient at takeover, at the end, and
+// at the end without each treatment, what each treatment did, the limits crossed, and one sequence
+// that reaches the goals.
+export function review(g) {
+  const st = status(g), c = g.c, pt = g.pt, T = pt.t;
+  const lower = (text) => (/^(MAP|ScvO|LV|RV|CVP)/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
+  const missText = (x) => (G[x.id].miss ? G[x.id].miss(st.s, g) : `${lower(x.label)} (now ${x.now})`);
+  const unmet = st.goals.filter((x) => !x.met).map(missText);
+  const crossedList = st.limits.filter((x) => x.at !== null).sort((x, y) => x.at - y.at);
+  const crossedText = crossedList.map((x) => `${lower(x.label)} at ${mins(x.at)}`);
+  const limitWord = `${crossedList.length > 1 ? 'Limits' : 'Limit'} crossed`;
+  let head, text;
+  if (g.end === 'solved') { head = 'Goals held'; text = `Every goal was met from ${mins(g.heldFrom)} and held for ${HOLD} minutes${c.limits.length ? ', with no limit crossed' : ''}.`; }
+  else if (g.end === 'recovered') { head = 'Goals held, after a limit was crossed'; text = `Every goal was met from ${mins(g.heldFrom)} and held for ${HOLD} minutes. ${limitWord} on the way: ${list(crossedText)}.`; }
+  else if (g.end === 'lost') {
+    head = `The case ended at ${mins(T)}`;
+    text = `At a blood loss of ${big(st.s.bled)} mL the stressed volume has fallen to the smallest value the simulator represents, so the case counts as failed.${crossedText.length ? ` ${limitWord}: ${list(crossedText)}.` : ''}`;
+  } else {
+    head = g.end === 'time' ? 'Time is up' : `Stopped at ${mins(T)}`;
+    text = st.atGoal ? `Every goal is met and has held for ${mins(st.held)} of the ${HOLD} the case asks for.` : `Not met: ${list(unmet)}.`;
+    if (crossedText.length) text += ` ${limitWord}: ${list(crossedText)}.`;
+  }
+
+  // the patient with everything given, and with each treatment left out, at the end and at each limit crossing
+  const given = treatmentsGiven(g), numeric = crossedList.filter((x) => L[x.id].k !== 'bled').map((x) => ({ ...x, k: L[x.id].k }));
+  const now = snap(pt), played = (at) => g.trace.find((x) => Math.abs(x.t - at) < 1e-6);
+  for (const t of given) {
+    // a fluid is also read at the first judged minute after its last bolus had run in, when the run went on for 10 minutes more
+    const ran = t.kind ? g.trace.find((x) => x.t >= t.events[t.events.length - 1].t + FLUIDS[t.kind].over - 1e-9) : null, peak = ran && ran.t <= T - 10 ? ran.t : null;
+    const times = [...new Set([...numeric.filter((x) => x.at > t.from + 1e-9).map((x) => x.at), ...(peak === null ? [] : [peak]), T])].sort((x, y) => x - y);
+    const out = replayWithout(g, (e) => keyOf(e) === t.key, times);
+    t.cf = out[out.length - 1];
+    t.atCross = Object.fromEntries(times.map((at, i) => [at, out[i]]));
+    if (peak !== null) t.peak = { a: played(peak), b: t.atCross[peak] };
+  }
+  const none = given.length > 1 || numeric.length ? replayWithout(g, () => true, [...numeric.map((x) => x.at), T]) : null;
+  const treated = numeric.map((x) => played(x.at));
+  const judged = [...new Set([...c.goals, ...c.limits].map((x) => x.k || x.id).filter((k) => k in TH))];
+  const f = { id: c.id, s0: g.s0, s: st.s, now, watch: c.watch, judged, sepsis: !!pt.sc.sepsis };
+  const items = given.map((t) => explain(t, f));
+  // a treatment the goals do not depend on: every goal is met at the end without it as well. Lactate
+  // is not replayed, so a case with a lactate goal gets no such sentence.
+  const metWithout = (t) => {
+    const kept = g.events.filter((e) => keyOf(e) !== t.key), done = (id) => kept.some((e) => e.k === 'act' && e.id === id);
+    return c.goals.every((x) => x.id !== 'lac' && (x.id === 'drain' ? done('drain') : x.id === 'bleed' ? done('control') : x.ok(t.cf.s, g)));
+  };
+  if (st.atGoal) given.forEach((t, i) => { if (metWithout(t)) items[i].lines.push(`Every goal is also met at ${mins(T)} ${t.lacking}.`); });
+
+  // the table: one row for each judged or watched value, one column for each patient compared
+  const keys = [...new Set([...judged, ...c.watch])];
+  const columns = [['Takeover', { s: g.s0 }], [mins(T), now], ...given.map((t) => [t.row, t.cf]), ...(none && given.length > 1 ? [['Nothing given', none[none.length - 1]]] : [])];
+  const table = { head: columns.map((x) => x[0]),
+    rows: keys.map((k) => [`${cap(U[k][0])}${U[k][1] ? ` (${U[k][1].trim()})` : ''}`, ...columns.map(([, x]) => (x.floor && x !== now ? '–' : num(k, x.s[k])))]),
+    caption: given.length ? `The patient at takeover and at ${mins(T)}, and the patient at ${mins(T)} with ${given.length > 1 ? 'one treatment' : 'the treatment'} left out.` : `The patient at takeover and at ${mins(T)}.` };
+
+  // each limit crossed: the value at that minute without each treatment given before it
+  const limits = [], given1 = new Set(), audit = { pairs: items.flatMap((x) => x.pairs), claims: items.flatMap((x) => x.claims) };
+  for (const x of crossedList) {
+    const l = L[x.id], at = x.at;
+    if (l.k === 'bled') { const u = c.unlock.at; limits.push(`${l.crossed} at ${mins(at)}, ${mins(at - u)} after hemostasis became possible.`); continue; }
+    const before = given.filter((t) => t.from < at - 1e-9), floored = before.filter((t) => t.atCross[at].floor), cmp = before.filter((t) => !t.atCross[at].floor);
+    const back = cmp.filter((t) => !l.hit(t.atCross[at].s, g)), reasons = [];
+    const n = numeric.findIndex((y) => y.at === at), alone = none[n].s;
+    let why;
+    const drift = c.drift ? c.drift(g, at) : '';
+    if (!before.length) why = drift || 'No treatment had been given by then.';
+    else if (!back.length && (floored.length || none[n].floor)) {
+      why = `${floored.length ? cap(list(floored.map((t) => t.lacking))) : 'With nothing given'} the stressed volume has fallen to the smallest value the simulator represents by that minute, so no value is compared.`;
+      if (cmp.length) why += ` ${cap(list(cmp.map((t) => t.lacking)))} it stays beyond the limit.`;
+    }
+    else if (back.length) {
+      for (const t of back) {
+        audit.pairs.push({ key: t.key, at, k: l.k, with: treated[n].s[l.k], without: t.atCross[at].s[l.k], raw: rawOf(l.k, t.atCross[at]) });
+        for (const text of mechanism(t, treated[n], t.atCross[at], f, true)) if (!given1.has(text)) { given1.add(text); reasons.push(text); audit.claims.push({ key: t.key, at, text }); }
+      }
+      why = [`${cap(list(back.map((t) => `${t.lacking} it is ${val(l.k, t.atCross[at].s[l.k])}`)))} at that minute.`, ...reasons].join(' ');
+    }
+    else if (l.hit(alone, g)) why = `With nothing given it is ${val(l.k, alone[l.k])} at that minute.${drift ? ` ${drift}` : ''}`;
+    else why = `With nothing given it is ${val(l.k, alone[l.k])} at that minute, and it stays beyond the limit when any one of the treatments is left out.`;
+    limits.push(`${l.crossed} at ${mins(at)}. ${why}`);
+  }
+
+  // what the course shows that no single treatment explains
+  const notes = [];
+  if (!given.length) notes.push('No treatment was given during the case.');
+  if (c.id === 'hemorrhage') {
+    if (pt.bleed > 0) notes.push(`The bleeding is not controlled, and the loss has reached ${big(st.s.bled)} mL. ${T < c.unlock.at ? `Hemostasis is possible from ${mins(c.unlock.at)}.` : `Hemostasis has been possible since ${mins(c.unlock.at)}.`}`);
+  }
+  if (c.id === 'hemorrhage' && given.length === 1 && given[0].key === 'act:control' && T > given[0].from) {
+    const then = replayWithout(g, () => false, [given[0].from])[0].s;
+    if (st.s.ci > then.ci) notes.push(`From hemostasis at ${mins(given[0].from)} to ${mins(T)} cardiac index rose from ${num('ci', then.ci)} to ${val('ci', st.s.ci)} with no volume given, as transcapillary refill returns plasma to the vessels.`);
+  }
+  if (c.id === 'tamponade' && !g.acts.drain) notes.push(`The hemopericardium has grown by ${Math.round(EFFUSION_RATE * T)} mL since takeover, and it limits filling for as long as it remains.`);
+  if (c.id === 'peIschemia') {
+    const h = pt.hist.filter((p) => p.t >= 0), last = h[h.length - 1], prev = h.filter((p) => p.t <= last.t - 5 + 1e-9).pop();
+    if (prev && T >= 5) notes.push(`Lactate is ${val('lac', st.s.lac)}, against ${num('lac', g.s0.lac)} at takeover, and ${last.lac > prev.lac + 0.02 ? 'is still rising' : last.lac < prev.lac - 0.02 ? 'is falling' : 'is steady'} over the last 5 minutes.`);
+  }
+  if ((c.id === 'vasoplegia' || c.id === 'septicCM') && st.atGoal && pt.drugs.epinephrine.rate === 0 && st.s.lac >= g.s0.lac) notes.push(`Lactate is ${val('lac', st.s.lac)} and has not fallen. Part of the lactate in sepsis is produced aerobically under adrenergic stimulation and does not depend on oxygen delivery, so restoring MAP and cardiac output does not clear it within the hour.`);
+
+  // a mechanism already given for a limit is not repeated under the treatment
+  const said = new Set(limits.flatMap((x) => x.split(/(?<=\.) /)));
+  for (const x of items) x.lines = x.lines.filter((line) => !said.has(line));
+  const points = [...limits, ...items.flatMap((x) => x.lines), ...notes];
+  return { head, text, good: g.end === 'solved', table, items, limits, notes, points, path: c.ref.text(c.ref.end), t: T,
+    audit, given: given.map((t) => ({ key: t.key, label: t.label, row: t.row, cf: t.cf.s, floor: t.cf.floor, raw: Object.fromEntries(keys.map((k) => [k, rawOf(k, t.cf)])) })) };
 }
 
 // Replay a list of [minute, treatment] pairs on a fresh case, as the tests and the reference paths do.

@@ -5,7 +5,7 @@ import { ecgWave } from './ecgwave.js';
 import { simulate, couplingLines } from './engine.js';
 import { DRUGS, DRUG, FLUIDS } from './pharm.js';
 import { SHOCK, SHOCK_BY, createPatient, advance, setDrug, give, setBleed, setUF, action, interfaces } from './shockcore.js';
-import { CASES, CASE_BY, BUDGET, HOLD, start as startCase, step as stepCase, stop as stopCase, apply as applyCase, canAct, status as caseStatus, review as caseReview } from './shockgame.js';
+import { CASES, CASE_BY, BUDGET, HOLD, start as startCase, step as stepCase, stop as stopCase, apply as applyCase, canAct, status as caseStatus, review as caseReview, minute } from './shockgame.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
 import { addExport, header, even } from './export.js';
 import { floatWindow } from './float.js';
@@ -201,8 +201,13 @@ function tick() {
 }
 // Let dt simulated minutes pass. A case judges its goals and limits on the way and can end.
 function pass(dt, oneStep) {
-  if (st.game) { if (st.game.over) return; stepCase(st.game, dt, oneStep ? dt : 1); }
-  else advance(st.pt, dt);
+  if (st.game) {
+    if (st.game.over) return;
+    // the clock stops at the minute a bedside action becomes possible, so that it is not run past
+    const u = st.game.c.unlock, before = st.game.pt.t, opens = u && before < u.at - 1e-9 && before + dt >= u.at - 1e-9;
+    stepCase(st.game, opens ? u.at - before : dt, oneStep ? dt : 1);
+    if (opens && !st.game.over && st.running) setRunning(false);
+  } else advance(st.pt, dt);
   refresh();
   if (st.game && st.game.over) endCase();
 }
@@ -255,10 +260,18 @@ function loadCase(id) {
 }
 
 // ---------- cases ----------
-const STORE = 'vac-shock-cases';       // { caseId: fewest minutes in which it was solved }
+// Best result of each case: { caseId: minutes } when the goals were held with no limit crossed, and
+// { caseId: { held: minutes } } when they were held after a limit had been crossed.
+const STORE = 'vac-shock-cases';
 function solvedTimes() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }
-function saveSolved(id, minutes) {
-  try { const p = solvedTimes(); if (!(id in p) || minutes < p[id]) { p[id] = minutes; localStorage.setItem(STORE, JSON.stringify(p)); } } catch (e) { /* storage is not available */ }
+function saveSolved(id, minutes, clean) {
+  try {
+    const p = solvedTimes(), was = p[id];
+    if (clean ? !(typeof was === 'number' && was <= minutes) : was === undefined || (typeof was === 'object' && minutes < was.held)) {
+      p[id] = clean ? minutes : { held: minutes };
+      localStorage.setItem(STORE, JSON.stringify(p));
+    }
+  } catch (e) { /* storage is not available */ }
 }
 // While a finished case is on the page, the clock and the treatments are closed.
 function lock(on) {
@@ -268,7 +281,7 @@ function lock(on) {
 }
 function caseStrip() {
   const done = solvedTimes(), cur = st.game ? st.game.c.id : null;
-  $('#sc-strip').innerHTML = CASES.map((c, i) => `<button type="button" class="give" data-case="${c.id}" aria-pressed="${c.id === cur}"><span class="sc-n">Case ${i + 1}</span>${c.title}<small${c.id in done ? ' class="sc-done"' : ''}>${c.id in done ? `✓ Solved in ${done[c.id]} min` : 'Not solved yet'}</small></button>`).join('');
+  $('#sc-strip').innerHTML = CASES.map((c, i) => `<button type="button" class="give" data-case="${c.id}" aria-pressed="${c.id === cur}"><span class="sc-n">Case ${i + 1}</span>${c.title}<small${typeof done[c.id] === 'number' ? ' class="sc-done"' : ''}>${typeof done[c.id] === 'number' ? `✓ Solved in ${done[c.id]} min` : done[c.id] ? 'Goals held after a limit was crossed' : 'Not solved yet'}</small></button>`).join('');
 }
 // The fixed part of the case card: the story and the frame for goals, limits and the clock.
 function caseCard() {
@@ -295,7 +308,7 @@ function caseLive() {
   const mark = (x) => `<span class="sc-mark" aria-hidden="true">${x}</span>`;
   $('#sc-goals').innerHTML = s.goals.map((x) => `<li class="${x.met ? 'met' : ''}">${mark(x.met ? '✓' : '○')}<span>${x.label}<span class="sr"> ${x.met ? '(met)' : '(not met)'}</span></span><span class="sc-now">now ${x.now}</span></li>`).join('');
   const lim = $('#sc-limits');
-  if (lim) lim.innerHTML = s.limits.map((x) => `<li class="${x.at !== null ? 'crossed' : ''}">${mark(x.at !== null ? '✕' : '·')}<span>${x.label}</span><span class="sc-now">${x.at !== null ? `crossed at ${Math.round(x.at)} min` : `now ${x.now}`}</span></li>`).join('');
+  if (lim) lim.innerHTML = s.limits.map((x) => `<li class="${x.at !== null ? 'crossed' : ''}">${mark(x.at !== null ? '✕' : '·')}<span>${x.label}</span><span class="sc-now">${x.at !== null ? `crossed at ${minute(x.at)} min` : `now ${x.now}`}</span></li>`).join('');
   const held = Math.min(HOLD, Math.floor(s.held + 1e-6)), u = s.unlock;
   const waitText = u && !u.done && u.wait > 0 ? `${u.text.wait} ${Math.ceil(u.wait - 1e-6)} min.` : u && !u.done ? u.text.ready : '';
   if (!g.over) {
@@ -318,16 +331,19 @@ function caseLive() {
 function endCase() {
   const g = st.game; if (!g || !g.over) return;
   setRunning(false); lock(true);
-  if (g.end === 'solved') { saveSolved(g.c.id, Math.round(g.pt.t)); caseStrip(); }
+  if (g.end === 'solved' || g.end === 'recovered') { saveSolved(g.c.id, minute(g.pt.t), g.end === 'solved'); caseStrip(); }
   const r = caseReview(g), next = CASES[(CASES.indexOf(g.c) + 1) % CASES.length];
   $('#sc-live-btns').hidden = true; $('#sc-clock').hidden = true;
   const box = $('#sc-review');
   box.hidden = false;
   box.innerHTML = `<div class="interp wd-verdict ${r.good ? 'good' : 'bad'}"><p><b>${r.head}.</b> ${r.text}</p></div>
-    <div class="table-wrap"><table class="data metrics sc-table"><thead><tr><th scope="col"></th><th scope="col" class="num">At takeover</th><th scope="col" class="num">At ${Math.round(r.t)} min</th></tr></thead>
-      <tbody>${r.rows.map(([k, a, b]) => `<tr><td>${k}</td><td class="num">${a}</td><td class="num cur">${b}</td></tr>`).join('')}</tbody></table></div>
-    <p class="k">What the treatments did</p>
-    <ul class="sc-points">${r.points.map((t) => `<li>${t}</li>`).join('')}</ul>
+    <p class="sc-cap" id="sc-cap">${r.table.caption}</p>
+    <div class="table-wrap"><table class="data metrics sc-table" aria-labelledby="sc-cap">
+      <thead><tr><th scope="col"></th>${r.table.head.map((h) => `<th scope="col" class="num">${h}</th>`).join('')}</tr></thead>
+      <tbody>${r.table.rows.map(([k, ...v]) => `<tr><th scope="row">${k}</th>${v.map((x, i) => `<td class="num${i === 1 ? ' cur' : ''}">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${r.limits.length ? `<p class="k">${r.limits.length > 1 ? 'Limits crossed' : 'Limit crossed'}</p>${r.limits.map((t) => `<p class="sc-para">${t}</p>`).join('')}` : ''}
+    ${r.items.length ? `<p class="k">What each treatment did</p>${r.items.map((x) => `<p class="sc-item">${x.label}</p><p class="sc-para">${x.lines.join(' ')}</p>`).join('')}` : ''}
+    ${r.notes.length ? `<p class="k">The course</p>${r.notes.map((t) => `<p class="sc-para">${t}</p>`).join('')}` : ''}
     <p class="k">One path to the goal</p>
     <p class="sc-path">${r.path}</p>
     <div class="sc-btns"><button type="button" class="btn primary" data-sc="again">Play this case again</button><button type="button" class="btn" data-sc="next" data-id="${next.id}">Next case</button><button type="button" class="btn" data-sc="free">Continue without the rules</button></div>`;

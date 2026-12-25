@@ -792,9 +792,12 @@ td.flagged { color: var(--flag); font-weight: 600; }
 .sc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sc-clock[hidden], .sc-btns[hidden] { display: none; }
 .sc-review { margin-top: 12px; max-width: 840px; }
-.sc-table { max-width: 560px; margin: 10px 0 0; }
-.sc-points { margin: 2px 0 0; padding-left: 1.2em; max-width: 86ch; }
-.sc-points li { margin: 0 0 6px; }
+/* the caption sits outside the table, so that it wraps on a phone while the table scrolls sideways */
+.sc-cap { margin: 10px 0 4px; font-size: 0.88rem; color: var(--text-muted); max-width: 86ch; }
+.sc-table { margin: 0; }
+.sc-table th[scope="row"] { text-align: left; font-weight: 400; }
+.sc-item { margin: 8px 0 0; font-weight: 600; max-width: 86ch; }
+.sc-para { margin: 2px 0 8px; max-width: 86ch; }
 .sc-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; font-size: 0.76rem; }
 .sc-chips[hidden] { display: none; }
 .sc-chip { border: 1px solid var(--rule); background: var(--surface); padding: 1px 7px; white-space: nowrap; }
