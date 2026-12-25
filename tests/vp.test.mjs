@@ -161,6 +161,8 @@ for (const p of PATIENTS) {
   q('vasoplegia fitted τ, ms', v.e.tauMs, 62, 0.5);
   q('vasoplegia EF, %', v.EF * 100, 70, 0.5);
   q('vasoplegia Vp', v.Vp, 48, 0.5);
+  q('normal ventricle EF, %', base('normal').EF * 100, 57, 0.5);
+  q('Vp at the vasoplegic patient\'s τ with the normal ventricle\'s EF', vpFrom(v.e.tauMs, base('normal').EF), 41, 0.5);
   q('vasoplegia lateral e′', v.ep, 7.0, 0.05);
   q('ASE/EACVI lateral e′ cutoff', CUT.ep, 10, 0);
   q('2025 ASE lateral e′ cutoff', CUT25.epLat, 7, 0);
