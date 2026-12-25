@@ -29,7 +29,7 @@ const EP_N = 12;                 // cm/s, lateral e′ of the normal heart (Nagu
 // raised E alone in those with a raised filling pressure, so that E/e′ rose by about 2.4.
 // The third determinant, restoring forces, is absent: the relaxed chamber in this model never develops a
 // negative pressure, so it has no equilibrium volume below which recoil would add to e′.
-// epLoad and epLoadTau were chosen so that a liter of fluid raises lateral e′ by about a ninth in the
+// epLoad and epLoadTau were chosen so that a liter of fluid raises lateral e′ by about a sixth in the
 // normal ventricle and changes it by about 6% or less in the late grades.
 export const EP = { lat: EP_N, tau: TAU_N * 1000, load: 0.42, loadTau: 6, sept: 0.8 };
 /** Lateral e′ (cm/s) for a fitted τ (ms) and an LV transmural pressure at mitral valve opening (mmHg). */
@@ -41,8 +41,9 @@ export function annulusEp(tauMs, pMvo, pMvoRef = PMVO_N) {
 
 // LA reservoir strain is scaled from the total emptying fraction of the model atrium, which has no wall to
 // deform: longitudinal strain and emptying fraction both measure how far the atrium is stretched at the end
-// of ventricular systole relative to its smallest volume. LARS_N calibrates the normal patient to the 39%
-// (95% CI 38–41) that Pathan 2017 found across 2,542 healthy subjects.
+// of ventricular systole relative to its smallest volume. LARS_N calibrates the reference simulation of the
+// normal patient (see the reference values below) to the 39% (95% CI 38–41) that Pathan 2017 found across 2,542
+// healthy subjects; the normal patient as displayed reads 40%.
 export const LARS_N = 39;
 const LA_SCALE = 0.7;            // echo LA volume per model LA volume (the model atrium holds more than an echo LA)
 
@@ -62,24 +63,29 @@ const LA_SCALE = 0.7;            // echo LA volume per model LA volume (the mode
 // Grades II–IV lower the atrial length–tension plateau (laPiso): a dilated, diseased atrium gains little
 // developed pressure from further stretch (active emptying fraction declines, Anwar 2007), so that fluid
 // raises E without a matching rise in A. The values are chosen, not measured.
-const ATRIUM = { laPiso: 80, laKej: 0.0015, pvSleeve: 3, aDur: 0.14, mvInert: MV_INERT, baseTrack: 1, baseAlpha: 0.15 };
-const G1 = { ...ATRIUM, pvSleeve: 9, tau: 0.065, lvBeta: 0.033, lvA: 0.24, lvEes: 2.8, lvMass: 1.2, laV0: 16, laEmax: 4.2, laEmin: 0.2,
+const ATRIUM = { laPiso: 80, laKej: 0.0015, pvSleeve: 3, aDur: 0.14, mvInert: MV_INERT, baseTrack: 1, baseAlpha: 0.3, pcdAtrial: 0.25 };
+const G1 = { ...ATRIUM, pvSleeve: 9, tau: 0.065, lvBeta: 0.033, lvA: 0.24, lvEes: 2.8, lvMass: 1.2, laV0: 16, laEmax: 4.8, laEmin: 0.2, baseAlpha: 0.2,
   vStressed: 650, svr: 1.15, cSys: 1.0 };
+// The pericardium over the atria follows a share of the ventricular volume change (engine pcdAtrial): 0.25 in
+// grades I–IV and 0.5 in the normal patient. Neither was measured. With 0.25, a liter of fluid lowers the systolic
+// fraction of pulmonary venous flow in the grades with dysfunction (Kuecherer 1990); with 0.5 the systolic and
+// the diastolic flow integral of the normal patient both rise (Spinelli 2002) and the ratio of the two rises
+// slightly, far less than in dogs (Hoit 1993).
 export const GRADES = [
-  { id: 0, key: 'g0', roman: '0', label: 'Normal diastolic function', short: 'Normal', params: { ...ATRIUM, mvArea: MV_AREA, laEmax: 1.36, pvSleeve: 9 },
+  { id: 0, key: 'g0', roman: '0', label: 'Normal diastolic function', short: 'Normal', params: { ...ATRIUM, mvArea: MV_AREA, laEmax: 1.8, pvSleeve: 9, pcdAtrial: 0.5 },
     text: 'Relaxation and chamber stiffness are normal. Most LV filling occurs in early diastole, driven by the suction gradient of relaxation, so that E exceeds A and lateral e′ is normal.' },
   { id: 1, key: 'g1', roman: 'I', label: 'Grade I: impaired relaxation', short: 'Grade I', params: { ...G1, mvArea: MV_AREA },
     text: 'Impaired relaxation at a normal filling pressure. With τ near 70 ms, LV pressure is still falling at mitral valve opening, the early transmitral gradient narrows and E declines, while a stronger atrial kick raises A; E/A falls below 0.8 and the deceleration time lengthens. Mean LA pressure remains normal at rest.' },
   { id: 2, key: 'g2', roman: 'II', label: 'Grade II: pseudonormal', short: 'Grade II',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.064, lvBeta: 0.038, lvA: 0.27, lvEes: 3.1, lvMass: 1.35, laV0: 50, laPiso: 15, pvSleeve: 4, laEmax: 4, laEmin: 0.34,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.064, lvBeta: 0.038, lvA: 0.27, lvEes: 3.1, lvMass: 1.35, laV0: 60, laPiso: 19, pvSleeve: 4, laEmax: 4, laEmin: 0.34,
       vStressed: 950, svr: 1.25, cSys: 0.85, pvr: 0.06 },
     text: 'The pseudonormal pattern. Relaxation remains slow and chamber stiffness has increased, but a raised mean LA pressure restores the early transmitral gradient and returns E/A to the normal range. The relatively preload-independent indices stay abnormal: e′ is low, E/e′ is raised and the LA is enlarged. Preload reduction uncovers the impaired relaxation pattern.' },
   { id: 3, key: 'g3', roman: 'III', label: 'Grade III: restrictive, reversible', short: 'Grade III',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.068, lvBeta: 0.05, lvA: 0.3, lvEes: 3.2, lvMass: 1.45, laV0: 75, laPiso: 8, pvSleeve: 3, laEmax: 1.1, laEmin: 0.4, baseAlpha: 0.1,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.068, lvBeta: 0.05, lvA: 0.3, lvEes: 3.2, lvMass: 1.45, laV0: 75, laPiso: 10.5, pvSleeve: 3, laEmax: 1.1, laEmin: 0.4, baseAlpha: 0.18,
       vStressed: 1000, svr: 1.3, cSys: 0.8, pvr: 0.09, cPa: 2.6 },
     text: 'Reversible restrictive filling. A stiff LV fills from a stiff atrium at high pressure, so that E is tall with a short deceleration time, and the atrial kick contributes little against a full, stiff ventricle. Preload reduction returns the pattern toward pseudonormal.' },
   { id: 4, key: 'g4', roman: 'IV', label: 'Grade IV: restrictive, fixed', short: 'Grade IV',
-    params: { ...G1, mvArea: MV_AREA, tau: 0.07, lvBeta: 0.068, lvA: 0.34, lvEes: 3.2, lvMass: 1.5, laV0: 80, laPiso: 13, pvSleeve: 6, laEmax: 1.1, laEmin: 0.5, baseAlpha: 0.07,
+    params: { ...G1, mvArea: MV_AREA, tau: 0.07, lvBeta: 0.068, lvA: 0.34, lvEes: 3.2, lvMass: 1.5, laV0: 80, laPiso: 15, pvSleeve: 6, laEmax: 1.1, laEmin: 0.5, baseAlpha: 0.16,
       vStressed: 1110, svr: 1.3, cSys: 0.8, pvr: 0.14, cPa: 2.0, rvEes: 0.6, rvMass: 1.3, hr: 78 },
     text: 'Fixed restrictive filling. Chamber stiffness is high enough that the restrictive pattern persists after preload reduction. Mean LA pressure is high at rest, retrograde transmission of that pressure has produced pulmonary hypertension, and the atrial kick contributes little. Of the five grades, this one has the narrowest volume window.' },
 ];
@@ -196,12 +202,15 @@ export function solveCond(base, cond = {}, warm) {
 // Mean over irregular beats, weighted by beat length (a minute is made of time, not of beats).
 function beatAverage(beats) {
   if (beats.length === 1) return null;
-  let T = 0, sv = 0, map = 0, lap = 0, mpap = 0, rap = 0, edp = 0;
+  let T = 0, sv = 0, map = 0, lap = 0, mpap = 0, rap = 0, edp = 0, sbp = 0, dbp = 0;
   for (const b of beats) {
     T += b.T; sv += b.lv.fwdSV; map += b.hemo.MAP * b.T; lap += b.hemo.LAP * b.T; mpap += b.hemo.mPAP * b.T;
-    rap += b.hemo.RAP * b.T; edp += b.lv.EDP * b.T;
+    rap += b.hemo.RAP * b.T; edp += b.lv.EDP * b.T; sbp += b.hemo.SBP; dbp += b.hemo.DBP;
   }
-  return { CO: sv / T * 60 / 1000, SV: sv / beats.length, MAP: map / T, LAP: lap / T, mPAP: mpap / T, RAP: rap / T, EDP: edp / T, HR: beats.length / T * 60 };
+  // systolic and diastolic pressure are the means of the beats' peaks and troughs, as a monitor averages them,
+  // so they belong to the same irregular beats as the mean pressure
+  return { CO: sv / T * 60 / 1000, SV: sv / beats.length, MAP: map / T, SBP: sbp / beats.length, DBP: dbp / beats.length,
+    LAP: lap / T, mPAP: mpap / T, RAP: rap / T, EDP: edp / T, HR: beats.length / T * 60 };
 }
 
 // Doppler indices from one simulated beat.
@@ -311,11 +320,15 @@ export function echo(r) {
   return out;
 }
 // Reference values measured on the normal patient: the volume the atrium moves into the LV (for a′), the
-// LV transmural pressure at mitral valve opening that lengthening load is measured against, the scale that
-// puts the normal LA reservoir strain at 39%, and the pulmonary venous orifice that turns flow into velocity.
+// LV transmural pressure at mitral valve opening that lengthening load is measured against, the scale for LA
+// reservoir strain, and the pulmonary venous orifice that turns flow into velocity.
+// The references are measured with the pericardial share of the other grades (ATRIUM.pcdAtrial), so that the
+// larger share given to the normal ventricle changes the normal patient alone and leaves the annular velocities,
+// the strain and the venous velocities of grades I–IV as they were. With its own share the normal patient reads
+// a reservoir strain of 40% and a peak systolic pulmonary venous velocity of 63 cm/s.
 let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
 {
-  const r = simulate(GRADES[0].params);
+  const r = simulate({ ...GRADES[0].params, pcdAtrial: ATRIUM.pcdAtrial });
   lagVenous([r]);
   const { t, Qmv, aAct, Plv, Vla, Qla } = r.rec, n = t.length;
   let v = 0;
@@ -326,7 +339,7 @@ let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
   PMVO_N = (iMVO >= 0 ? Plv[iMVO] : r.lv.EDP) - (r.params.ppl || 0);
   const laMax = Math.max(...Vla), laMin = Math.min(...Vla);
   LARS_SCALE = LARS_N / (100 * (laMax - laMin) / laMax);
-  // peak systolic pulmonary venous velocity of 55 cm/s in the normal
+  // peak systolic pulmonary venous velocity of 55 cm/s in the reference simulation
   PV_AREA_N = Math.max(...Qla.slice(0, iMVO >= 0 ? iMVO : n)) / 55;
 }
 // The pulmonary venous Doppler display divides by the same area, so a velocity on the image equals the readout.

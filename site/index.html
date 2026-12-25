@@ -19,7 +19,7 @@
     <div class="hero-text">
       <p class="kicker">Interactive teaching labs for critical care</p>
       <h1>Hemodynamic Simulators</h1>
-      <p class="hero-lede">The heart and the arteries work as one pump. How much blood leaves the left ventricle with each beat depends on how hard the ventricle contracts, how readily it fills, and how much the arteries resist its ejection. These pages run a working model of that circulation, in which a change to one part moves every pressure, flow and waveform downstream of it.</p>
+      <p class="hero-lede">The left ventricle and the arteries it ejects into behave as one coupled system. How much blood leaves the left ventricle with each beat, the stroke volume, depends on how hard the ventricle contracts, how readily it fills, and how much the arteries resist its ejection. These pages run a working model of that circulation, in which a change to one part changes pressures, flows and waveforms in the other parts.</p>
       <p class="hero-sub">The pressure–volume loop, the figure used throughout the site, plots the pressure inside the left ventricle against the volume of blood it holds across one heartbeat. Its width is the stroke volume.</p>
       <div class="btn-row"><a class="btn primary" href="#start">Where to start &rarr;</a><a class="btn ghost" href="learn.html">Concepts</a></div>
     </div>
@@ -56,19 +56,19 @@
 
   <div class="prose">
     <h2 id="start">Where to start</h2>
-    <p>One model drives every lab. These are four ways into it, by how much hemodynamics you already use.</p>
+    <p>Every lab uses the same model. The four entries below are arranged by experience with hemodynamics.</p>
     <dl class="levels">
       <dt>New to hemodynamics</dt>
-      <dd>Begin with <a href="learn.html">Concepts</a>, as far as the Ea/Ees ratio, which builds the pressure–volume loop one axis at a time. Then treat the four patients in the <a href="diastolic.html#ward">ward round</a> of the Diastolic lab, which asks only for blood pressure, heart rate, the pressure in the left atrium and the cardiac output.</dd>
+      <dd>Begin with <a href="learn.html">Concepts</a>, which builds the pressure–volume loop one axis at a time. Read as far as the section on the Ea/Ees ratio, which relates arterial load to the contractility of the ventricle. Then treat the four patients in the <a href="diastolic.html#ward">ward round</a> of the Diastolic lab. Each patient is described by five measurements: blood pressure, heart rate, stroke volume, mean left atrial pressure and cardiac index. Cardiac index is cardiac output per square meter of body surface.</dd>
       <dt>Comfortable with preload, afterload and contractility</dt>
       <dd>Work through <a href="guide.html">Guided practice</a>, then the mixed-shock lesson in the <a href="shock.html">Shock lab</a>, which separates arterial pressure from forward flow and from tissue perfusion. The <a href="pressure.html">Pressure lab</a> covers the difference between the pressure a transducer reports and the pressure across the wall of the chamber.</dd>
       <dt>Reading echocardiograms or catheter tracings</dt>
-      <dd>The <a href="diastolic.html">Diastolic lab</a> grades diastolic dysfunction on model-generated Doppler with the 2016 and 2025 ASE algorithms. The <a href="pac.html">PA catheter</a> page floats a catheter through each chamber and measures cardiac output by thermodilution and by the Fick method, with the errors of each. The <a href="echo.html">Echo lab</a> sets echocardiographic estimates against the catheter values in the same patient.</dd>
+      <dd>The <a href="diastolic.html">Diastolic lab</a> grades diastolic dysfunction on model-generated Doppler with the 2016 and 2025 ASE algorithms. On the <a href="pac.html">PA catheter</a> page, a catheter is advanced through the right atrium and right ventricle into the pulmonary artery. Cardiac output is then measured by thermodilution and by the Fick method, with the errors of each. The <a href="echo.html">Echo lab</a> sets echocardiographic estimates against the catheter values in the same patient.</dd>
       <dt>Teaching or presenting</dt>
-      <dd>Figures export as images, the virtual cohorts download as CSV, and each claim carries its source in the <a href="references.html">references</a>. The <a href="advanced.html">Advanced</a> page runs each mechanism with it switched on and off.</dd>
+      <dd>Figures export as images, the virtual cohorts download as CSV, and each claim carries its source in the <a href="references.html">references</a>. The <a href="advanced.html">Advanced</a> page runs the model with each mechanism switched on and off.</dd>
     </dl>
 
-    <p class="status">This is a teaching model. Its parameters are synthetic, its only reflex is the baroreflex, and it does not make treatment recommendations.</p>
+    <p class="status">This is a teaching model. Its parameters are synthetic, and it does not make treatment recommendations. Its only reflex is the baroreflex, which adjusts heart rate and vascular tone as blood pressure changes.</p>
   </div>
 </main>
 <script type="module">
