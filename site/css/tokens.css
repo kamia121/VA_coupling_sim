@@ -34,7 +34,66 @@
   --flag-bg: #F6E9E2;
   --focus: var(--trace-paw);
   /* diastolic grades: normal in reference gray, grades I–IV as one ordinal steel-blue ramp, light → dark */
-  --g0: #8C8F87; --g1: #7FA7CE; --g2: #3A75AE; --g3: #174D82; --g4: #0D2D4D;
+  --g0: #8C8F87; --g1: #6993BE; --g2: #3A75AE; --g3: #174D82; --g4: #0D2D4D;
+  /* monitor panels: live PV loops, pressure traces, plots and schematics */
+  --mon-bg: #FCFBF7;
+  --mon-panel: #F1EEE5;
+  --mon-border: #D3D0C6;
+  --mon-grid: #E6E3DA;
+  --mon-axis: #5C615A;
+  --mon-text: #202421;
+  --mon-current: #174D82;
+  --mon-ref: #82867E;
+  --mon-snap: #A34332;
+  --mon-flag: #9A4F00;
+  --mon-art: #286653;
+  --mon-rv: #2F6FB0;
+  /* traces on the bedside and catheter monitors */
+  --sig-ecg: #17752F;
+  --sig-abp: #B8251C;
+  --sig-cvp: #1663B0;
+  --sig-pa: #806000;
+  --sig-pa-2: rgba(128, 96, 0, 0.7);
+  --sig-pa-3: rgba(128, 96, 0, 0.48);
+  --sig-pa-fill: rgba(128, 96, 0, 0.14);
+  --sig-la: #5560C0;
+  --sig-insp: rgba(70, 90, 180, 0.09);
+  --sig-true: rgba(80, 95, 90, 0.55);
+  --sig-guide: #A8440C;
+  --sig-guide-fill: rgba(168, 68, 12, 0.13);
+  --sig-lvedp: #A8246A;
+  --sig-zone1: #B3261E;
+  --sig-zone2: #9A4F00;
+  --sig-zone3: #1E7A34;
+  --sig-mine: #111412;
+  /* patient figure */
+  --pf-gold: #7A5900;
+  --pf-art: #B8362A;
+  --pf-vein: #1F66A8;
+  --pf-metal: #6F828B;
+  /* apical-view schematics */
+  --sch-fan-1: #E3EAEE;
+  --sch-fan-2: #CFDAE0;
+  --sch-fan-line: #8DA0AA;
+  --sch-tick: #5F737D;
+  --sch-wall-1: #8EA3AD;
+  --sch-wall-2: #B9C7CB;
+  --sch-wall-3: #7F95A0;
+  --sch-wall-line: #4F646E;
+  --sch-grain: #FFFFFF;
+  --sch-cavity: #FBFDFD;
+  --sch-cavity-line: #4F646E;
+  --sch-rv: #A9CCE6;
+  --sch-papillary: #7F969F;
+  --sch-papillary-line: #50656E;
+  --sch-valve: #6F868F;
+  --sch-valve-line: #3D5058;
+  --sch-cursor: #8A5A00;
+  --sch-probe: #8FA0A6;
+  --sch-probe-line: #46585F;
+  /* echo images stay black in both themes, as on an ultrasound machine */
+  --scr-bg: #111412;
+  --scr-flag: #EB9B52;
   color-scheme: light;
 }
 
@@ -71,7 +130,59 @@
     --flag: #E5A955;
     --flag-bg: #2B2316;
     --focus: var(--trace-paw);
-    --g0: #6D7269; --g1: #2F6498; --g2: #5088BE; --g3: #82B2DE; --g4: #BCD7F0;
+    --g0: #6D7269; --g1: #3B72A7; --g2: #5088BE; --g3: #82B2DE; --g4: #BCD7F0;
+    --mon-bg: #111412;
+    --mon-panel: #181C19;
+    --mon-border: #2B312C;
+    --mon-grid: #1E2420;
+    --mon-axis: #8E9389;
+    --mon-text: #ECE9E1;
+    --mon-current: #74B0E4;
+    --mon-ref: #666B63;
+    --mon-snap: #E08A74;
+    --mon-flag: #EB9B52;
+    --mon-art: #6FB59E;
+    --mon-rv: #6FA8DC;
+    --sig-ecg: #7CE38B;
+    --sig-abp: #F2706A;
+    --sig-cvp: #6FB7F2;
+    --sig-pa: #E8D35F;
+    --sig-pa-2: rgba(232, 211, 95, 0.65);
+    --sig-pa-3: rgba(232, 211, 95, 0.4);
+    --sig-pa-fill: rgba(232, 211, 95, 0.14);
+    --sig-la: #A9BCF2;
+    --sig-insp: rgba(169, 188, 242, 0.08);
+    --sig-true: rgba(160, 175, 170, 0.45);
+    --sig-guide: #F2C66D;
+    --sig-guide-fill: rgba(242, 198, 109, 0.16);
+    --sig-lvedp: #F08CB4;
+    --sig-zone1: #E0605A;
+    --sig-zone2: #EB9B52;
+    --sig-zone3: #7BC47F;
+    --sig-mine: #FFFFFF;
+    --pf-gold: #FFE095;
+    --pf-art: #F69A89;
+    --pf-vein: #96CAEF;
+    --pf-metal: #C1CED1;
+    --sch-fan-1: #33434D;
+    --sch-fan-2: #172329;
+    --sch-fan-line: #405059;
+    --sch-tick: #87999F;
+    --sch-wall-1: #718792;
+    --sch-wall-2: #B3C2C6;
+    --sch-wall-3: #617582;
+    --sch-wall-line: #CEDADC;
+    --sch-grain: #F0F7FA;
+    --sch-cavity: #101B23;
+    --sch-cavity-line: #D1DFE2;
+    --sch-rv: #246596;
+    --sch-papillary: #90A5AD;
+    --sch-papillary-line: #C5D4D9;
+    --sch-valve: #90A4AE;
+    --sch-valve-line: #F2F4EA;
+    --sch-cursor: #FFD175;
+    --sch-probe: #C8D1D2;
+    --sch-probe-line: #526471;
     color-scheme: dark;
   }
 }
@@ -108,13 +219,7 @@
   --flag: #E5A955;
   --flag-bg: #2B2316;
   --focus: var(--trace-paw);
-  --g0: #6D7269; --g1: #2F6498; --g2: #5088BE; --g3: #82B2DE; --g4: #BCD7F0;
-  color-scheme: dark;
-}
-
-/* Dark warm-charcoal "monitor" panels used for live PV loops, pressure traces and echo screens
-   in both themes. Traces are lightened tints of the pccmlab palette. */
-:root {
+  --g0: #6D7269; --g1: #3B72A7; --g2: #5088BE; --g3: #82B2DE; --g4: #BCD7F0;
   --mon-bg: #111412;
   --mon-panel: #181C19;
   --mon-border: #2B312C;
@@ -126,4 +231,46 @@
   --mon-snap: #E08A74;
   --mon-flag: #EB9B52;
   --mon-art: #6FB59E;
+  --mon-rv: #6FA8DC;
+  --sig-ecg: #7CE38B;
+  --sig-abp: #F2706A;
+  --sig-cvp: #6FB7F2;
+  --sig-pa: #E8D35F;
+  --sig-pa-2: rgba(232, 211, 95, 0.65);
+  --sig-pa-3: rgba(232, 211, 95, 0.4);
+  --sig-pa-fill: rgba(232, 211, 95, 0.14);
+  --sig-la: #A9BCF2;
+  --sig-insp: rgba(169, 188, 242, 0.08);
+  --sig-true: rgba(160, 175, 170, 0.45);
+  --sig-guide: #F2C66D;
+  --sig-guide-fill: rgba(242, 198, 109, 0.16);
+  --sig-lvedp: #F08CB4;
+  --sig-zone1: #E0605A;
+  --sig-zone2: #EB9B52;
+  --sig-zone3: #7BC47F;
+  --sig-mine: #FFFFFF;
+  --pf-gold: #FFE095;
+  --pf-art: #F69A89;
+  --pf-vein: #96CAEF;
+  --pf-metal: #C1CED1;
+  --sch-fan-1: #33434D;
+  --sch-fan-2: #172329;
+  --sch-fan-line: #405059;
+  --sch-tick: #87999F;
+  --sch-wall-1: #718792;
+  --sch-wall-2: #B3C2C6;
+  --sch-wall-3: #617582;
+  --sch-wall-line: #CEDADC;
+  --sch-grain: #F0F7FA;
+  --sch-cavity: #101B23;
+  --sch-cavity-line: #D1DFE2;
+  --sch-rv: #246596;
+  --sch-papillary: #90A5AD;
+  --sch-papillary-line: #C5D4D9;
+  --sch-valve: #90A4AE;
+  --sch-valve-line: #F2F4EA;
+  --sch-cursor: #FFD175;
+  --sch-probe: #C8D1D2;
+  --sch-probe-line: #526471;
+  color-scheme: dark;
 }

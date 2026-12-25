@@ -5,7 +5,7 @@ import { svgEl } from './plot.js';
 const SC = 1.55;                     // pixels per cm
 const W = 440, H = 300;
 const SKIN = 'url(#pl-skin)', GOWN = 'url(#pl-gown)', STEEL = 'url(#pl-steel)';
-const INK = '#25323B', GOLD = '#FFE095', LEVEL = 'var(--mon-current)';
+const INK = '#25323B', GOLD = '#FFE095', LEVEL = 'var(--mon-current)', MARK = 'var(--pf-gold)';
 
 export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
   svg.innerHTML = '';
@@ -122,7 +122,7 @@ export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
   // Reserve the left margin for callouts. Only the standing foot uses the space below heart level.
   const vp = mk[siteId], foot = siteId === 'foot' || siteId === 'footvein';
   const ly = Math.min(103, heartY - 9), vy = standing && foot ? 224 : 29;
-  const siteColor = SITES.find((s) => s.id === siteId).kind === 'arterial' ? '#F69A89' : '#96CAEF';
+  const siteColor = SITES.find((s) => s.id === siteId).kind === 'arterial' ? 'var(--pf-art)' : 'var(--pf-vein)';
   const level = line(svg, `M10 ${heartY} H372`, LEVEL, 1.25);
   level.setAttribute('stroke-dasharray', '5 4');
   line(svg, `M10 ${ly + 5} V${heartY}`, LEVEL, 1.2);
@@ -134,8 +134,8 @@ export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
   // Pressure cuff, fluid bag, drip chamber and flush tubing on the IV pole.
   const px = 372, ty = yOf(hTrans);
   rect(svg, px - 2, 9, 4, floor - 15, 2, STEEL);
-  line(svg, 'M321 7 Q319 14 325 14 Q329 14 329 9 H372', '#C1CED1', 2.5);
-  line(svg, `M349 ${floor - 4} L372 ${floor - 7} L395 ${floor - 4}`, '#98ADB7', 4);
+  line(svg, 'M321 7 Q319 14 325 14 Q329 14 329 9 H372', 'var(--pf-metal)', 2.5);
+  line(svg, `M349 ${floor - 4} L372 ${floor - 7} L395 ${floor - 4}`, 'var(--pf-metal)', 4);
   for (const x of [349, 395]) dot(svg, x, floor - 2, 3.4, '#9FACAF', INK);
   const bag = group('translate(324 14) scale(.88)');
   path(bag, 'M-14 8 L-2 0 H2 L14 8 V35 L3 40 H-3 L-14 35Z', '#DCE7E9', '#A4B5BD');
@@ -179,11 +179,11 @@ export function drawPatient(svg, { post, siteId, hTrans, hSite, label }) {
   // The dimension uses the model heights, independent of the anatomical offsets of the site symbols.
   const bx = 396, y1 = yOf(hSite), y2 = ty;
   if (Math.abs(y1 - y2) > 3) {
-    const measure = line(svg, `M${bx} ${y1} V${y2}`, GOLD, 1.5);
+    const measure = line(svg, `M${bx} ${y1} V${y2}`, MARK, 1.5);
     measure.setAttribute('stroke-dasharray', '3 3');
-    line(svg, `M392 ${y1} H400 M392 ${y2} H400`, GOLD, 1.5);
+    line(svg, `M392 ${y1} H400 M392 ${y2} H400`, MARK, 1.5);
     const mid = (y1 + y2) / 2;
-    caption(419, mid - 2, GOLD, Math.abs(hSite - hTrans).toFixed(0), 'middle');
-    caption(419, mid + 15, GOLD, 'cm', 'middle');
+    caption(419, mid - 2, MARK, Math.abs(hSite - hTrans).toFixed(0), 'middle');
+    caption(419, mid + 15, MARK, 'cm', 'middle');
   }
 }

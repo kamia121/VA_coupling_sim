@@ -392,7 +392,7 @@ function exportSpec() {
         const iso = play.dwell && sides.some((sd) => phases[sd][i] === 'ivc' || phases[sd][i] === 'ivr');
         cum[i + 1] = cum[i] + (r.T / n) / play.speed * (iso ? 5 : 1);
       }
-      const colors = { text: cv('--mon-text') || '#ECE9E1', muted: cv('--mon-muted') || '#9FA39A' };
+      const colors = { text: cv('--mon-text'), muted: cv('--mon-axis') };
       return {
         W, H, duration: cum[n],
         async frame(g, t) {

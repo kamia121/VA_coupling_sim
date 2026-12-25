@@ -1,5 +1,6 @@
 // PA catheter tracing: the pressure the catheter tip sees at each position, generated from the
 // model beat of the chosen scenario, with common measurement artifacts applied on top.
+import { tok } from './theme.js';
 import { simulate, cardiacPhases } from './engine.js';
 import { PRESETS, presetById } from './presets.js';
 import { combine, FLUIDS } from './pharm.js';
@@ -271,7 +272,7 @@ function drawTrace(g, vals, map, N, x0, pw, Y) {
   g.stroke();
 }
 function drawEcg(g, s0, map, N, x0, pw, base, gain = 2) {
-  g.strokeStyle = '#7CE38B'; g.lineWidth = 1.2;
+  g.strokeStyle = tok('--sig-ecg'); g.lineWidth = 1.2;
   drawTrace(g, (j) => ecg((s0 + j) / FS), map, N, x0, pw, (v) => base - gain * v);
 }
 
@@ -300,16 +301,21 @@ function drawBreathing(g, s0, N, map, x0, pw, top, ph) {
     const xa = map.X(ja), xb = map.X(jb);
     if (xb >= xa) fn(xa, xb); else { fn(xa, x0 + pw); fn(x0, xb); }
   };
-  g.fillStyle = 'rgba(169,188,242,0.08)';
+  g.fillStyle = tok('--sig-insp');
   for (let t = Math.floor(tStart / BREATH) * BREATH; t < tEnd; t += BREATH) {
     span(t, t + b.insp * BREATH, (xa, xb) => g.fillRect(xa, top, xb - xa, ph));
     const je = Math.round((t + endExp()) * FS) - s0;
     if (je >= map.G && je < N) {
       const xe = map.X(je);
-      g.fillStyle = '#EB9B52'; g.font = '11px system-ui'; g.textAlign = 'right'; g.fillText('end-exp ▾', xe - 2, top + 12); g.fillRect(xe, top + 16, 1.5, ph - 16);
-      g.fillStyle = 'rgba(169,188,242,0.08)'; g.textAlign = 'left';
+      g.fillStyle = tok('--mon-flag'); g.font = '11px system-ui'; g.textAlign = 'right'; g.fillText('end-exp ▾', xe - 2, top + 12); g.fillRect(xe, top + 16, 1.5, ph - 16);
+      g.fillStyle = tok('--sig-insp'); g.textAlign = 'left';
     }
   }
+}
+
+// A translucent patch of the monitor background, so a tag stays legible over the traces.
+function backing(g, x, y, w, h) {
+  g.save(); g.globalAlpha = 0.85; g.fillStyle = tok('--mon-bg'); g.fillRect(x, y, w, h); g.restore();
 }
 
 // ---------- where to read ----------
@@ -379,11 +385,11 @@ function dotted(g, x1, y1, x2, y2, color, width = 1.2) {
 // a marker at its reading point carried down to the ECG. Beats do not move on the sweep, so neither do
 // the markers.
 function drawGuide(g, rd, pts, map, Y, x0, pw, yTop, yEcg, label = true) {
-  const col = '#F2C66D';
+  const col = tok('--sig-guide');
   for (const p of pts) {
     if (p.band) {
       const xa = map.X(p.band[0]), xb = map.X(p.band[1]);
-      if (xb > xa) { g.fillStyle = 'rgba(242,198,109,0.16)'; g.fillRect(xa, Y(p.value) - 14, xb - xa, yEcg - Y(p.value) + 14); }
+      if (xb > xa) { g.fillStyle = tok('--sig-guide-fill'); g.fillRect(xa, Y(p.value) - 14, xb - xa, yEcg - Y(p.value) + 14); }
     }
     const x = map.X(p.j), y = Y(p.value);
     dotted(g, x, y, x, yEcg + 10, col);
@@ -395,7 +401,7 @@ function drawGuide(g, rd, pts, map, Y, x0, pw, yTop, yEcg, label = true) {
   if (!label) return;
   const tag = (text, tx, ty, font, right) => {                    // text on a dark backing, so it stays legible over traces
     g.font = font; const wT = g.measureText(text).width, lx = right ? tx - wT : tx;
-    g.fillStyle = 'rgba(5,9,10,0.85)'; g.fillRect(lx - 3, ty - 11, wT + 6, 15);
+    backing(g, lx - 3, ty - 11, wT + 6, 15);
     g.fillStyle = col; g.textAlign = 'left'; g.fillText(text, lx, ty);
   };
   tag(`${rd.name} ${rd.value.toFixed(0)} mmHg`, x0 + pw - 6, y - 7, '600 12px system-ui', true);
@@ -404,12 +410,12 @@ function drawGuide(g, rd, pts, map, Y, x0, pw, yTop, yEcg, label = true) {
 
 // The model's true LVEDP (LV pressure at the QRS), which the end-diastolic wedge estimates.
 function lvedpLine(g, Y, x0, pw) {
-  const v = R.lv.EDP, y = Y(v), col = '#F08CB4';
+  const v = R.lv.EDP, y = Y(v), col = tok('--sig-lvedp');
   g.save(); g.setLineDash([8, 4]); g.strokeStyle = col; g.lineWidth = 1.4;
   g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + pw, y); g.stroke(); g.restore();
   const text = `LVEDP ${v.toFixed(0)} mmHg (model)`;
   g.font = '600 12px system-ui'; const wT = g.measureText(text).width;
-  g.fillStyle = 'rgba(5,9,10,0.85)'; g.fillRect(x0 + 4, y + 3, wT + 6, 15);
+  backing(g, x0 + 4, y + 3, wT + 6, 15);
   g.fillStyle = col; g.textAlign = 'left'; g.fillText(text, x0 + 7, y + 14);
 }
 
@@ -420,7 +426,7 @@ function lvedpLine(g, Y, x0, pw) {
 const ALL_ROWS = [['ra', 'RA'], ['rv', 'RV'], ['pa', 'PA'], ['wedge', 'Wedge']];
 function drawAll(tEnd, target) {
   const { g, w, h } = target || sizeCanvas(0.95, 1.6, 0.9, 420);
-  g.fillStyle = '#111412'; g.fillRect(0, 0, w, h);
+  g.fillStyle = tok('--mon-bg'); g.fillRect(0, 0, w, h);
   const sig = Object.fromEntries(ALL_ROWS.map(([k]) => [k, signal(tEnd, k)]));
   const N = sig.ra.out.length, s0 = Math.round(tEnd * FS) - N;
   const x0 = w < 420 ? 30 : 40, pw = w - x0 - (w < 420 ? 6 : 12), ecgH = 44, rows = ALL_ROWS.length, rh = (h - ecgH - 8) / rows;
@@ -432,17 +438,17 @@ function drawAll(tEnd, target) {
   ALL_ROWS.forEach(([k, name], i) => {
     const top = 14 + i * rh, bot = top + rh - 22, ymax = k === 'rv' || k === 'pa' ? hiMax : loMax;
     const Y = (p) => bot - (Math.max(-5, p) / ymax) * (bot - top);
-    g.strokeStyle = '#1E2420'; g.lineWidth = 1; g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.textAlign = 'right';
+    g.strokeStyle = tok('--mon-grid'); g.lineWidth = 1; g.fillStyle = tok('--mon-axis'); g.font = '11px system-ui'; g.textAlign = 'right';
     for (const p of [0, ymax / 2, ymax]) { g.beginPath(); g.moveTo(x0, Y(p)); g.lineTo(x0 + pw, Y(p)); g.stroke(); g.fillText(p, x0 - 6, Y(p) + 4); }
     const { out, ed } = sig[k];
-    if (k === 'wedge' && la) { g.strokeStyle = 'rgba(169,188,242,0.75)'; g.lineWidth = 1.3; drawTrace(g, (j) => la[j], map, N, x0, pw, Y); }
+    if (k === 'wedge' && la) { g.strokeStyle = tok('--sig-la'); g.lineWidth = 1.3; drawTrace(g, (j) => la[j], map, N, x0, pw, Y); }
     if (k === 'wedge' && st.showLVEDP) lvedpLine(g, Y, x0, pw);
-    g.strokeStyle = '#E8D35F'; g.lineWidth = 1.8; drawTrace(g, (j) => out[j], map, N, x0, pw, Y);
+    g.strokeStyle = tok('--sig-pa'); g.lineWidth = 1.8; drawTrace(g, (j) => out[j], map, N, x0, pw, Y);
     if (st.labels && (k === 'ra' || (k === 'wedge' && westZone().ee === 3))) labelWaves(g, out, s0, map, Y, k);
     if (st.guide) drawGuide(g, stableReading(k), readPoints(k, out, s0, map.G), map, Y, x0, pw, top, bot, false);
     const two = Math.min(N, 2 * Math.round(R.T * FS));
     read[k] = report(out.slice(-two), k, ed, N - two);
-    g.textAlign = 'left'; g.font = '600 12px system-ui'; g.fillStyle = '#ECE9E1';
+    g.textAlign = 'left'; g.font = '600 12px system-ui'; g.fillStyle = tok('--mon-text');
     g.fillText(`${name}  ${read[k]}${k === 'wedge' && la ? '   (lavender: true LA)' : ''}`, x0 + 6, top + 4);
   });
   drawEcg(g, s0, map, N, x0, pw, h - 14, 1.6);
@@ -455,7 +461,7 @@ function drawAll(tEnd, target) {
 function draw(tEnd, target) {
   if (st.view === 'all') return drawAll(tEnd, target);
   const { g, w, h } = target || sizeCanvas(0.42, 0.95, 0.55, 300);
-  g.fillStyle = '#111412'; g.fillRect(0, 0, w, h);
+  g.fillStyle = tok('--mon-bg'); g.fillRect(0, 0, w, h);
   const { out, raw, ed } = signal(tEnd);
   const N = out.length, s0 = Math.round(tEnd * FS) - N;
   const laTrue = st.pos === 'wedge' && st.showLA
@@ -468,30 +474,30 @@ function draw(tEnd, target) {
   const ymin = low < 0 ? Math.floor(low / 5) * 5 : 0;
   const Y = (p) => top + ph - ((Math.max(ymin, p) - ymin) / (ymax - ymin)) * ph;
   if (!target) lastY = { toP: (y) => ymin + (top + ph - y) / ph * (ymax - ymin), Y, x0, pw, top, ph };
-  g.strokeStyle = '#1E2420'; g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.textAlign = 'right';
+  g.strokeStyle = tok('--mon-grid'); g.fillStyle = tok('--mon-axis'); g.font = '11px system-ui'; g.textAlign = 'right';
   const step = ymax - ymin > 60 ? 20 : ymax - ymin > 30 ? 10 : 5;
   for (let p = ymin; p <= ymax; p += step) { g.beginPath(); g.moveTo(x0, Y(p)); g.lineTo(x0 + pw, Y(p)); g.stroke(); g.fillText(p, x0 - 6, Y(p) + 4); }
   g.textAlign = 'left'; g.fillText('mmHg', x0 + 6, top + 14);
   drawBreathing(g, s0, N, map, x0, pw, top, ph);
   if (st.damp !== 'ok' || st.level !== 0 || st.resp !== 'none') {      // true tip pressure, faint
-    g.strokeStyle = 'rgba(160,175,170,0.45)'; g.lineWidth = 1.2; drawTrace(g, (j) => raw[j], map, N, x0, pw, Y);
+    g.strokeStyle = tok('--sig-true'); g.lineWidth = 1.2; drawTrace(g, (j) => raw[j], map, N, x0, pw, Y);
   }
   if (laTrue) {                                                         // true LA pressure, as a second catheter would show it
-    g.strokeStyle = 'rgba(169,188,242,0.75)'; g.lineWidth = 1.4; drawTrace(g, (j) => laTrue[j], map, N, x0, pw, Y);
+    g.strokeStyle = tok('--sig-la'); g.lineWidth = 1.4; drawTrace(g, (j) => laTrue[j], map, N, x0, pw, Y);
   }
-  g.strokeStyle = '#E8D35F'; g.lineWidth = 2; drawTrace(g, (j) => out[j], map, N, x0, pw, Y);
+  g.strokeStyle = tok('--sig-pa'); g.lineWidth = 2; drawTrace(g, (j) => out[j], map, N, x0, pw, Y);
   if (laTrue) {
     // legend top left, clear of the end-expiration labels along the top edge
     const lx = x0 + 46;
     g.font = '12px system-ui'; g.textAlign = 'left';
-    g.fillStyle = 'rgba(5,9,10,0.8)'; g.fillRect(lx - 4, top + 2, 128, 34);
-    g.fillStyle = '#E8D35F'; g.fillText('— PAWP (catheter)', lx, top + 14);
-    g.fillStyle = '#A9BCF2'; g.fillText('— true LA pressure', lx, top + 30);
+    backing(g, lx - 4, top + 2, 128, 34);
+    g.fillStyle = tok('--sig-pa'); g.fillText('— PAWP (catheter)', lx, top + 14);
+    g.fillStyle = tok('--sig-la'); g.fillText('— true LA pressure', lx, top + 30);
   }
   if (st.pos === 'wedge' && st.showLVEDP && !(st.quiz.on && !st.quiz.revealed)) lvedpLine(g, Y, x0, pw);
   if (st.pos === 'wedge') {                                            // West zone of the tip
     const z = westZone().ee;
-    g.font = '600 12px system-ui'; g.textAlign = 'right'; g.fillStyle = ZONE_COLOR[z];
+    g.font = '600 12px system-ui'; g.textAlign = 'right'; g.fillStyle = tok(ZONE_COLOR[z]);
     g.fillText(`West zone ${z}`, x0 + pw - 6, top + ph - 6); g.textAlign = 'left';
   }
   // outside zone 3 the wedge trace is alveolar pressure, so there are no atrial waves to label
@@ -501,10 +507,10 @@ function draw(tEnd, target) {
   if (showGuide) drawGuide(g, rd, readPoints(st.pos, out, s0, map.G), map, Y, x0, pw, top, h - 30);
   if (st.quiz.on && st.quiz.y != null) {                                // the learner's line
     const y = Y(st.quiz.y);
-    g.strokeStyle = '#FFFFFF'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + pw, y); g.stroke();
-    g.fillStyle = '#FFFFFF'; g.font = '600 12px system-ui'; g.fillText(`your reading ${st.quiz.y.toFixed(0)}`, x0 + 6, y - 6);
+    g.strokeStyle = tok('--sig-mine'); g.lineWidth = 1.6; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + pw, y); g.stroke();
+    g.fillStyle = tok('--sig-mine'); g.font = '600 12px system-ui'; g.fillText(`your reading ${st.quiz.y.toFixed(0)}`, x0 + 6, y - 6);
   }
-  if (st.challenge) { g.fillStyle = '#EB9B52'; g.font = '600 12px system-ui'; g.fillText(`after: ${CHALLENGES[st.challenge].name}`, x0 + 60, top + 14); }
+  if (st.challenge) { g.fillStyle = tok('--mon-flag'); g.font = '600 12px system-ui'; g.fillText(`after: ${CHALLENGES[st.challenge].name}`, x0 + 60, top + 14); }
   drawEcg(g, s0, map, N, x0, pw, h - 12);
   // readout
   const two = Math.min(out.length, 2 * Math.round(R.T * FS));   // about the last 2 beats
@@ -542,7 +548,7 @@ function endDiastolicWedge(out, s0) {
 function labelWaves(g, out, s0, map, Y, pos = st.pos) {
   const wedge = pos === 'wedge', side = wedge ? 'la' : 'ra', lag = wedge ? WEDGE_LAG : 0, A = st.atr;
   const N = out.length;
-  g.font = '600 13px system-ui'; g.textAlign = 'center'; g.fillStyle = '#F2C66D';
+  g.font = '600 13px system-ui'; g.textAlign = 'center'; g.fillStyle = tok('--sig-guide');
   for (const { bs, p } of beatStarts(s0, N)) {               // bs: index in `out` of this beat's QRS
     const w = side === 'ra' ? p.wr : p.wl;
     const idx = (t) => bs + Math.round((t + lag) * FS);
@@ -683,7 +689,7 @@ function challengePanel() {
 }
 
 // ---------- West zone ----------
-const ZONE_COLOR = { 1: '#E0605A', 2: '#EB9B52', '2–3': '#EB9B52', 3: '#7BC47F' };
+const ZONE_COLOR = { 1: '--sig-zone1', 2: '--sig-zone2', '2–3': '--sig-zone2', 3: '--sig-zone3' };
 function zonePanel() {
   const box = $('#pac-zone'); if (!box || !beat) return;
   const z = westZone(), f0 = (v) => v.toFixed(0);
@@ -770,15 +776,15 @@ function pacSpec() {
         W, H, duration,
         async frame(g, t) {
           const r = draw(t0 + t, { g: cg, w: W, h });
-          g.fillStyle = '#111412'; g.fillRect(0, 0, W, H);
+          g.fillStyle = tok('--mon-bg'); g.fillRect(0, 0, W, H);
           header(g, W, `${label} · ${patient}`, [rhythm, faults.length ? fault : ''].filter(Boolean).join(' · ') || 'no artifact');
           g.drawImage(c, 0, top);
           g.font = '600 17px system-ui, sans-serif'; g.textAlign = 'left';
-          const items = all ? ALL_ROWS.map(([k, n]) => [n, r[k], '#E8D35F']) : [['Monitor reads', r.monitor, '#E8D35F'], ...(r.ed ? [[r.ed.how === 'mean of the a wave' ? 'PAWP at the a wave (end-diastole)' : 'End-diastole (AF)', r.ed.value.toFixed(0), '#E8D35F']] : []),
-            [r.la ? 'True LA' : 'True pressure (model)', r.la || r.truth, '#9FA39A'], [r.ed ? 'Model LVEDP' : 'Last 2 beats', r.ed ? R.lv.EDP.toFixed(0) : r.last, '#9FA39A']];
+          const items = all ? ALL_ROWS.map(([k, n]) => [n, r[k], tok('--sig-pa')]) : [['Monitor reads', r.monitor, tok('--sig-pa')], ...(r.ed ? [[r.ed.how === 'mean of the a wave' ? 'PAWP at the a wave (end-diastole)' : 'End-diastole (AF)', r.ed.value.toFixed(0), tok('--sig-pa')]] : []),
+            [r.la ? 'True LA' : 'True pressure (model)', r.la || r.truth, tok('--mon-axis')], [r.ed ? 'Model LVEDP' : 'Last 2 beats', r.ed ? R.lv.EDP.toFixed(0) : r.last, tok('--mon-axis')]];
           let x = 20;
           for (const [k, v, col] of items) {
-            g.fillStyle = '#9FA39A'; g.font = '14px system-ui, sans-serif'; g.fillText(k, x, top + h + 28);
+            g.fillStyle = tok('--mon-axis'); g.font = '14px system-ui, sans-serif'; g.fillText(k, x, top + h + 28);
             x += g.measureText(k).width + 8;
             g.fillStyle = col; g.font = '600 17px system-ui, sans-serif'; g.fillText(v, x, top + h + 28);
             x += g.measureText(v).width + 32;
@@ -866,6 +872,7 @@ export function initPacSim() {
   buildBeat();
   challengePanel(); zonePanel();
   drawHeart();
+  document.addEventListener('themechange', () => draw(st.tFrozen));
   addExport($('#pac-scr').parentElement, pacSpec);
   let rt;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => draw(st.tFrozen), 150); });

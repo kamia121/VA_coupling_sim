@@ -23,6 +23,7 @@
 // the calculated output by assumed/true, and PVR = (mPAP − PAWP)/CO by the reciprocal.
 //
 // Pure functions first (no DOM); initPacCo at the end builds the panel on pac.html.
+import { tok } from './theme.js';
 import { oxygen, O2 } from './oxygen.js';
 
 export const TD = Object.freeze({
@@ -162,7 +163,7 @@ const EFFECT = {
   tr: { under: 'The curve is prolonged and its area enlarged by the ratio of the two cardiac outputs that Cigarroa and colleagues measured, so the reported output is about 15% lower than the true value.',
     same: 'The curve is prolonged, and the model assumes that its area is preserved, in keeping with the series in which TR did not affect agreement with the Fick method.' },
 };
-const COLORS = ['#E8D35F', 'rgba(232,211,95,0.65)', 'rgba(232,211,95,0.4)'];
+const COLORS = ['--sig-pa', '--sig-pa-2', '--sig-pa-3'];
 
 function drawCurves(cv, td) {
   const cs = getComputedStyle(cv.parentElement);
@@ -170,12 +171,12 @@ function drawCurves(cv, td) {
   const h = Math.round(Math.max(200, Math.min(w * 0.55, 300))), dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.width = w + 'px'; cv.style.height = h + 'px';
   const g = cv.getContext('2d'); g.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
-  g.fillStyle = '#111412'; g.fillRect(0, 0, w, h);
+  g.fillStyle = tok('--mon-bg'); g.fillRect(0, 0, w, h);
   const x0 = 36, top = 18, pw = w - x0 - 10, ph = h - top - 30;
   const step = [0.1, 0.2, 0.5, 1].find((s) => Math.max(...td.runs.flatMap((r) => r.temp)) * 1.1 <= 4 * s) || 2;
   const ymax = 4 * step, ymin = -0.1 * step;
   const X = (t) => x0 + (t / TD.show) * pw, Y = (v) => top + ph - ((Math.max(ymin, v) - ymin) / (ymax - ymin)) * ph;
-  g.strokeStyle = '#1E2420'; g.lineWidth = 1; g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.textAlign = 'right';
+  g.strokeStyle = tok('--mon-grid'); g.lineWidth = 1; g.fillStyle = tok('--mon-axis'); g.font = '11px system-ui'; g.textAlign = 'right';
   for (let i = 0; i <= 4; i++) { const v = i * step; g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x0 + pw, Y(v)); g.stroke(); g.fillText(v.toFixed(1), x0 - 6, Y(v) + 4); }
   g.textAlign = 'center';
   for (let t = 0; t <= TD.show; t += 5) g.fillText(t, X(t), top + ph + 14);
@@ -183,16 +184,16 @@ function drawCurves(cv, td) {
   g.textAlign = 'left'; g.fillText('fall in PA temperature, °C', x0 + 4, 12);
   // area of the first injection, as integrated
   const first = td.runs[0], nEnd = Math.round(first.tEnd / TD.dt);
-  g.fillStyle = 'rgba(232,211,95,0.14)'; g.beginPath(); g.moveTo(X(0), Y(0));
+  g.fillStyle = tok('--sig-pa-fill'); g.beginPath(); g.moveTo(X(0), Y(0));
   for (let i = 0; i <= Math.min(nEnd, first.temp.length - 1); i++) g.lineTo(X(i * TD.dt), Y(first.temp[i]));
   g.lineTo(X(Math.min(first.tEnd, TD.show)), Y(0)); g.closePath(); g.fill();
   for (let k = td.runs.length - 1; k >= 0; k--) {
-    g.strokeStyle = COLORS[k]; g.lineWidth = k ? 1.2 : 2; g.beginPath();
+    g.strokeStyle = tok(COLORS[k]); g.lineWidth = k ? 1.2 : 2; g.beginPath();
     td.runs[k].temp.forEach((v, i) => (i ? g.lineTo(X(i * TD.dt), Y(v)) : g.moveTo(X(0), Y(v))));
     g.stroke();
   }
-  g.save(); g.setLineDash([4, 4]); g.strokeStyle = '#EB9B52'; g.beginPath(); g.moveTo(X(first.tEnd), top); g.lineTo(X(first.tEnd), top + ph); g.stroke(); g.restore();
-  g.fillStyle = '#EB9B52'; g.textAlign = 'right'; g.fillText(`end of integration ${first.tEnd.toFixed(0)} s`, X(first.tEnd) - 4, top + 10);
+  g.save(); g.setLineDash([4, 4]); g.strokeStyle = tok('--mon-flag'); g.beginPath(); g.moveTo(X(first.tEnd), top); g.lineTo(X(first.tEnd), top + ph); g.stroke(); g.restore();
+  g.fillStyle = tok('--mon-flag'); g.textAlign = 'right'; g.fillText(`end of integration ${first.tEnd.toFixed(0)} s`, X(first.tEnd) - 4, top + 10);
   g.textAlign = 'left';
 }
 
@@ -257,6 +258,7 @@ export function initPacCo(source, subscribe) {
     });
   }
   subscribe(render);
+  document.addEventListener('themechange', render);
   let rt;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
   render();

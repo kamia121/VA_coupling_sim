@@ -3,6 +3,7 @@
 // one repeating cycle and loops without a seam. The slide embeds the GIF: PowerPoint plays animated
 // GIFs on Windows, Mac, the web and mobile, in edit and slide-show view, without a click.
 import { buildPalette, makeIndexer, GifWriter } from './gif.js';
+import { tok } from './theme.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const GIF_DELAY = 7;          // 1/100 s per GIF frame (≈14 fps)
@@ -10,7 +11,7 @@ const MP4_FPS = 30;
 const VENDOR = new URL('../vendor/', import.meta.url);
 const SVG_STYLE = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity',
   'stroke-linecap', 'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor',
-  'dominant-baseline', 'visibility', 'display', 'paint-order'];
+  'dominant-baseline', 'visibility', 'display', 'paint-order', 'stop-color'];
 
 // ---------- SVG -> image, with the page's CSS baked in ----------
 // Computed styles are copied once; each frame then only copies changed attributes (cursor positions).
@@ -49,9 +50,9 @@ export function svgCapture(svg, hide = '.handle') {
 
 // ---------- composing helpers for page renderers ----------
 export function header(g, W, title, right, colors = {}) {
-  g.fillStyle = colors.text || '#ECE9E1'; g.font = '600 22px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = colors.text || tok('--mon-text'); g.font = '600 22px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   g.fillText(title, 20, 36);
-  if (right) { g.fillStyle = colors.muted || '#9FA39A'; g.font = '15px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(right, W - 20, 36); g.textAlign = 'left'; }
+  if (right) { g.fillStyle = colors.muted || tok('--mon-axis'); g.font = '15px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(right, W - 20, 36); g.textAlign = 'left'; }
 }
 export const even = (v) => Math.ceil(v / 2) * 2;
 
@@ -135,16 +136,18 @@ async function writePptx(spec, job, gif) {
   pptx.layout = 'LAYOUT_WIDE';                                    // 13.33 × 7.5 in
   pptx.title = spec.title;
   const s = pptx.addSlide();
-  s.background = { color: 'FCFBF7' };
-  s.addText(spec.title, { x: 0.5, y: 0.25, w: 12.33, h: 0.6, fontFace: 'Georgia', fontSize: 24, bold: false, color: '202421', margin: 0 });
-  s.addShape(pptx.ShapeType.rect, { x: 0.5, y: 0.9, w: 1.4, h: 0.04, fill: { color: 'D95426' }, line: { color: 'D95426' } });
+  const hex = (name) => tok(name).replace('#', '');     // the slide takes the theme on screen
+  const ink = hex('--ink'), accent = hex('--accent');
+  s.background = { color: hex('--surface') };
+  s.addText(spec.title, { x: 0.5, y: 0.25, w: 12.33, h: 0.6, fontFace: 'Georgia', fontSize: 24, bold: false, color: ink, margin: 0 });
+  s.addShape(pptx.ShapeType.rect, { x: 0.5, y: 0.9, w: 1.4, h: 0.04, fill: { color: accent }, line: { color: accent } });
   const boxW = 12.33, boxH = 5.35, a = job.H / job.W;
   const w = Math.min(boxW, boxH / a), h = w * a;
   s.addImage({ data: (await toDataUrl(gif)).replace(/^data:/, ''), x: 0.5 + (boxW - w) / 2, y: 1.1, w, h, altText: spec.caption });
-  s.addText(spec.caption, { x: 0.5, y: 6.5, w: 12.33, h: 0.45, fontFace: 'Calibri', fontSize: 13, color: '202421', margin: 0, valign: 'top' });
+  s.addText(spec.caption, { x: 0.5, y: 6.5, w: 12.33, h: 0.45, fontFace: 'Calibri', fontSize: 13, color: ink, margin: 0, valign: 'top' });
   s.addText([{ text: 'Model output from the Hemodynamic Simulators site, not patient data. Open this state: ', options: {} },
-    { text: 'link', options: { hyperlink: { url: location.href } } }],
-  { x: 0.5, y: 7.0, w: 12.33, h: 0.3, fontFace: 'Calibri', fontSize: 10, color: '686C65', margin: 0 });
+    { text: 'link', options: { hyperlink: { url: location.href }, color: hex('--link') } }],
+  { x: 0.5, y: 7.0, w: 12.33, h: 0.3, fontFace: 'Calibri', fontSize: 10, color: hex('--muted'), margin: 0 });
   s.addNotes(`${spec.caption}\n\n${spec.notes || ''}\n\nSource: ${location.href}`.trim());
   await pptx.writeFile({ fileName: `${spec.file}.pptx` });
 }
