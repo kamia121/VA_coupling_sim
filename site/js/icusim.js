@@ -2,6 +2,8 @@
 // a slope measured by dragging, estimated against model LA pressure, and the volume steps of each patient.
 // Lateral e′ is scaled from τ and EF unless a manual value is set; a manual value holds across patients,
 // volume steps, the inotrope and the rhythm, and only the e′ reading and E/e′ follow it.
+// Where E and A form one wave (the readout's `merged` flag) there is no early peak to measure, so E and both
+// estimates are withheld in the tiles, the table and the chart.
 import { drawPlot, svgPoint, svgEl, swatch } from './plot.js';
 import { PATIENTS, VOLS, icuState, withEp, mmodeField, contour, fitSlope, MM } from './vpcore.js';
 import { mmodeLayout, sampleMmode, renderMmode, mmodeFrame, nyquistLabels, wavesFused } from './colormmode.js';
@@ -67,24 +69,26 @@ export function initIcu() {
   }
 
   function tiles() {
-    const s = cur;
+    const s = cur, one = !!s.e.merged;
     const t = (k, v, sub, off = false) => `<div class="tile${off ? ' off' : ''}"><div class="tile-v">${v}</div><div class="tile-k">${k} <span>${sub}</span></div></div>`;
     // The simulated pressure and its two estimates lead, as values, so the comparison shows on a narrow screen,
     // where the tile captions are hidden.
     $('#icu-tiles').innerHTML = [
       t('Mean LA pressure', `${f(s.LAP, 1)} mmHg`, 'model value'),
-      t('Estimate from E/Vp', `${f(s.pcwpVp, 1)} mmHg`, `E/Vp ${f(s.EVp, 2)}`),
-      S.annulus
-        ? t('Estimate from lateral E/e′', `${f(s.pcwpEep, 1)} mmHg`, `E/e′ ${f(s.Eep, 1)}, e′ ${f(s.ep, 1)} cm/s ${s.epManual ? 'set by hand' : 'scaled from τ and EF'}`)
-        : t('Estimate from lateral E/e′', 'not recordable', 'annular velocities unavailable', true),
-      t('Mitral E', `${f(s.E)} cm/s`, S.af ? 'mean of irregular beats' : 'peak early velocity'),
+      one ? t('Estimate from E/Vp', 'not measured', 'E and A form one wave', true)
+        : t('Estimate from E/Vp', `${f(s.pcwpVp, 1)} mmHg`, `E/Vp ${f(s.EVp, 2)}`),
+      !S.annulus ? t('Estimate from lateral E/e′', 'not recordable', 'annular velocities unavailable', true)
+        : one ? t('Estimate from lateral E/e′', 'not measured', `E and A form one wave, e′ ${f(s.ep, 1)} cm/s`, true)
+          : t('Estimate from lateral E/e′', `${f(s.pcwpEep, 1)} mmHg`, `E/e′ ${f(s.Eep, 1)}, e′ ${f(s.ep, 1)} cm/s ${s.epManual ? 'set by hand' : 'scaled from τ and EF'}`),
+      one ? t('Mitral E', 'merged with A', `one wave with a peak of ${f(s.e.A)} cm/s`, true)
+        : t('Mitral E', `${f(s.E)} cm/s`, S.af ? 'mean of irregular beats' : 'peak early velocity'),
       t('Vp', `${f(s.Vp)} cm/s`, 'scaled from τ and EF'),
       t('Ejection fraction', `${f(s.EF * 100)}%`, `τ ${f(s.e.tauMs)} ms`),
       t('Mean arterial pressure', `${f(s.o.MAP)} mmHg`, `${f(s.o.SBP)}/${f(s.o.DBP)} mmHg`),
       t('Heart rate', `${f(s.o.HR)}/min`, S.af ? 'mean of irregular beats' : 'sinus rhythm'),
     ].join('');
     const pt = PATIENTS.find((p) => p.id === S.pt);
-    $('#icu-pt-note').textContent = pt.ne ? `On norepinephrine at ${pt.ne} µg/kg/min.` : '';
+    $('#icu-pt-note').textContent = pt.ne ? `Norepinephrine is fixed at ${pt.ne} µg/kg/min and is not titrated as volume, the inotrope or the rhythm changes.` : '';
   }
 
   // ---------- color M-mode ----------
@@ -175,24 +179,29 @@ export function initIcu() {
   function sweep() {
     const rows = VOLS.map((v) => ({ v, s: state(v) }));
     const eepShown = S.annulus;
+    // a volume step at which E and A form one wave has no E, no ratio and no estimate
+    const one = (s) => !!s.e.merged, measured = rows.filter((r) => !one(r.s));
     $('#icu-sweep tbody').innerHTML = rows.map(({ v, s }) => `<tr${v === S.vol ? ' class="cur-row"' : ''}><td>${v === 0 ? 'As found' : `${v > 0 ? '+' : '−'}${Math.abs(v) / 1000} L`}</td>` +
-      `<td class="num">${f(s.LAP, 1)}</td><td class="num">${f(s.E)}</td><td class="num">${f(s.Vp)}</td><td class="num">${f(s.EVp, 2)}</td><td class="num">${f(s.pcwpVp, 1)}</td>` +
-      `<td class="num">${S.annulus ? f(s.Eep, 1) : '–'}</td><td class="num">${eepShown ? f(s.pcwpEep, 1) : '–'}</td></tr>`).join('');
-    $('#icu-sweep-note').textContent = !S.annulus ? 'Annular velocities are not recordable, so E/e′ is not reported.'
-      : S.ep !== null ? `Lateral e′ is held at the manual value of ${S.ep.toFixed(1)} cm/s at every volume step.` : '';
+      `<td class="num">${f(s.LAP, 1)}</td><td class="num">${one(s) ? 'merged' : f(s.E)}</td><td class="num">${f(s.Vp)}</td><td class="num">${one(s) ? '–' : f(s.EVp, 2)}</td><td class="num">${one(s) ? '–' : f(s.pcwpVp, 1)}</td>` +
+      `<td class="num">${S.annulus && !one(s) ? f(s.Eep, 1) : '–'}</td><td class="num">${eepShown && !one(s) ? f(s.pcwpEep, 1) : '–'}</td></tr>`).join('');
+    $('#icu-sweep-note').textContent = [
+      measured.length < rows.length ? 'Where the table reads merged, E and A form one wave at that heart rate, so E is not measured and neither estimate is given.' : '',
+      !S.annulus ? 'Annular velocities are not recordable, so E/e′ is not reported.'
+        : S.ep !== null ? `Lateral e′ is held at the manual value of ${S.ep.toFixed(1)} cm/s at every volume step.` : '',
+    ].filter(Boolean).join(' ');
     // estimate against model LA pressure
-    const lo = 0, hi = Math.max(30, Math.ceil(Math.max(...rows.map((r) => Math.max(r.s.LAP, r.s.pcwpVp, r.s.pcwpEep))) / 5) * 5);
+    const lo = 0, hi = Math.max(30, Math.ceil(Math.max(...rows.map((r) => (one(r.s) ? r.s.LAP : Math.max(r.s.LAP, r.s.pcwpVp, r.s.pcwpEep)))) / 5) * 5);
     const series = [
       { points: [[lo, lo], [hi, hi]], color: 'var(--mon-axis)', width: 1.2, dash: '4 4' },
-      { points: rows.map((r) => [r.s.LAP, r.s.pcwpVp]), color: C_VP, width: 2 },
-      { points: rows.map((r) => [r.s.LAP, r.s.pcwpVp]), color: C_VP, marker: 4.5 },
+      { points: measured.map((r) => [r.s.LAP, r.s.pcwpVp]), color: C_VP, width: 2 },
+      { points: measured.map((r) => [r.s.LAP, r.s.pcwpVp]), color: C_VP, marker: 4.5 },
     ];
-    if (eepShown) series.push({ points: rows.map((r) => [r.s.LAP, r.s.pcwpEep]), color: C_EEP, width: 2, dash: '6 3' },
-      { points: rows.map((r) => [r.s.LAP, r.s.pcwpEep]), color: C_EEP, marker: 4.5 });
+    if (eepShown) series.push({ points: measured.map((r) => [r.s.LAP, r.s.pcwpEep]), color: C_EEP, width: 2, dash: '6 3' },
+      { points: measured.map((r) => [r.s.LAP, r.s.pcwpEep]), color: C_EEP, marker: 4.5 });
     const P = drawPlot($('#icu-est'), { width: 560, height: 300, x: { min: lo, max: hi, label: 'Mean LA pressure of the model, mmHg' }, y: { min: lo, max: hi, label: 'Estimated LA pressure, mmHg' },
       series, title: 'LA pressure estimated from E/Vp and from E/e′ against the model value across the volume steps' });
     // native tooltips on each point
-    for (const r of rows) {
+    for (const r of measured) {
       const add = (y, k) => { const c = svgEl('circle', { cx: P.sx(r.s.LAP), cy: P.sy(y), r: 9, fill: 'transparent' }, P.svg); svgEl('title', {}, c).textContent = `${r.v === 0 ? 'As found' : `${r.v > 0 ? '+' : '−'}${Math.abs(r.v) / 1000} L`}: model ${f(r.s.LAP, 1)} mmHg, ${k} ${f(y, 1)} mmHg`; };
       add(r.s.pcwpVp, 'from E/Vp');
       if (eepShown) add(r.s.pcwpEep, 'from E/e′');
