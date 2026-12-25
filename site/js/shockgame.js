@@ -23,7 +23,7 @@ export function shown(o, pt) {
   return {
     map: +o.map.toFixed(0), hr: +o.hr.toFixed(0), ci: +o.ci.toFixed(1), cvp: +o.cvp.toFixed(0), lap: +o.lap.toFixed(0),
     scvo2: +(o.svo2 * 100).toFixed(0), lac: +o.lac.toFixed(1), ea: +o.lvEaEes.toFixed(2), rv: +o.rvEesEa.toFixed(2),
-    hb: +o.hb.toFixed(1), vti: +o.vti.toFixed(0), bled: Math.round(pt.bled),
+    hb: +o.hb.toFixed(1), vti: +o.vti.toFixed(0), bled: Math.round(pt.bled), lvEes: +o.lvEes.toFixed(2), rvEes: +o.rvEes.toFixed(2),
   };
 }
 
@@ -32,6 +32,7 @@ const U = {
   map: ['MAP', ' mmHg', 0], hr: ['heart rate', '/min', 0], ci: ['cardiac index', ' L/min/m²', 1], cvp: ['CVP', ' mmHg', 0],
   lap: ['mean LA pressure', ' mmHg', 0], scvo2: ['ScvO₂', '%', 0], lac: ['lactate', ' mmol/L', 1], ea: ['LV Ea/Ees', '', 2],
   rv: ['RV Ees/Ea', '', 2], hb: ['hemoglobin', ' g/dL', 1], vti: ['LVOT VTI', ' cm', 0], bled: ['blood loss', ' mL', 0],
+  lvEes: ['LV Ees', ' mmHg/mL', 2], rvEes: ['RV Ees', ' mmHg/mL', 2],
 };
 const num = (k, v) => (k === 'bled' ? Math.round(v).toLocaleString('en-US') : v.toFixed(U[k][2]));
 const val = (k, v) => `${num(k, v)}${U[k][1]}`;
@@ -357,9 +358,9 @@ function mechanism(t, a, b, f, brief = false) {
     // The review calls a ventricle ischemic when its factor is below 0.97. The rule itself compares supply with
     // demand, and a factor between 0.97 and 1 (0.99 after three vasodilator doses in the Simulator) is not named.
     const cut = (x) => Math.round(100 * (1 - x));
-    const partial = (v, x, y, higher) => (x < 0.97 && y >= 0.97 ? `In the simulator the ${v} is ischemic ${t.with}, as ${v} oxygen demand exceeds coronary supply. Ischemia leaves ${v} Ees ${cut(x)}% below its value under the same treatment without ischemia.${higher ? ` ${v} Ees is still higher than ${t.lacking}.` : ''}`
+    const partial = (v, x, y, higher) => (x < 0.97 && y >= 0.97 ? `In the simulator the ${v} is ischemic ${t.with}, as ${v} oxygen demand exceeds coronary supply. Ischemia leaves ${v} Ees ${cut(x)}% below its value under the same treatment without ischemia.${higher ? ` ${v} Ees is still higher than it is ${t.lacking}.` : ''}`
       : x >= 0.97 ? `In the simulator the ${v} is ischemic ${t.without} and not ${t.with}.`
-        : `In the simulator ischemia reduces ${v} Ees by ${cut(x)}% ${t.with} and by ${cut(y)}% ${t.without}, each against the Ees under the same treatment without ischemia.`);
+        : `In the simulator ischemia reduces ${v} Ees by ${cut(x)}% ${t.with} and by ${cut(y)}% ${t.without}. Each percentage is relative to ${v} Ees in that condition without ischemia.`);
     if (D.ischL < 0 && D.lvEes < 0) lines.push(worse('LV', b.raw.ischL));
     else if (D.ischL > 0 && D.lvEes > 0) lines.push(less('LV', a.raw.ischL));
     else if (D.ischL) lines.push(partial('LV', a.raw.ischL, b.raw.ischL, D.lvEes > 0));
@@ -607,6 +608,16 @@ export function review(g) {
   // a mechanism already given for a limit is not repeated under the treatment
   given.forEach((t, i) => { items[i].lines = items[i].lines.filter((line) => !saidOf.get(t.key).has(line)); });
   const points = [...limits, ...items.flatMap((x) => x.lines), ...notes];
+  // The tiles show LV Ea/Ees and RV Ees/Ea and no Ees, so the table adds the end-systolic elastance of a
+  // ventricle when a sentence of the review quotes it.
+  // (a drug's opening sentence names its direct action on both ventricles, which the reflex can offset, and adds no row)
+  const quoted = points.map((line) => line.replace(/Ea\/Ees|Ees\/Ea|LV and RV Ees/g, ''));
+  let added = false;
+  for (const [v, k] of [['LV', 'lvEes'], ['RV', 'rvEes']]) {
+    if (!quoted.some((line) => new RegExp(`\\b${v}\\b[^.]*\\bEes\\b`).test(line))) continue;
+    table.rows.push([`${U[k][0]} (${U[k][1].trim()})`, ...columns.map(([, x]) => (x.floor && x !== now ? '–' : num(k, x.s[k])))]); added = true;
+  }
+  if (added) table.caption += ' Ees is the end-systolic elastance of a ventricle as it is with the drugs, the baroreflex and any ischemia acting on it.';
   return { head, text, good: g.end === 'solved', table, items, limits, notes, points, path: c.ref.text(c.ref.end), t: T,
     audit, given: given.map((t) => ({ key: t.key, label: t.label, row: t.row, cf: t.cf.s, floor: t.cf.floor, raw: Object.fromEntries(keys.map((k) => [k, rawOf(k, t.cf)])) })) };
 }
