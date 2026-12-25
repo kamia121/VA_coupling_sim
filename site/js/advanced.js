@@ -53,7 +53,7 @@ const FIGS = [
   ['relax', 'lv', ['HFpEF at 102/min, τ 59 ms', P('hfpefTachy')], ['Same heart, τ 35 ms', { ...P('hfpefTachy'), tau: 0.035 }], ['tau', 'minlvp', 'lvedv', 'lap', 'sv', 'co', 'hr']],
   ['ffr', 'lv', ['130/min, force–frequency on', { hr: 130, baro: 0 }], ['130/min, off', { hr: 130, baro: 0, ffr: 0 }], ['lvees', 'sv', 'co', 'map']],
   ['baro', 'lv', ['Vasodilator, reflex on', { svr: 0.665 }], ['Vasodilator, reflex off', { svr: 0.665, baro: 0 }], ['map', 'hr', 'svr', 'lvees', 'co']],
-  ['coronary', 'rv', ['PE at 12 WU, coronary on', P('peIschemia')], ['Same load, coronary off', { ...P('peIschemia'), coronary: 0 }], ['rvees', 'supR', 'rveesea', 'mpap', 'rap', 'co', 'map']],
+  ['coronary', 'rv', ['PE at 15 WU, coronary on', P('peIschemia')], ['Same load, coronary off', { ...P('peIschemia'), coronary: 0 }], ['rvees', 'supR', 'rveesea', 'mpap', 'rap', 'co', 'map']],
 ];
 
 function legend(el, a, b) {

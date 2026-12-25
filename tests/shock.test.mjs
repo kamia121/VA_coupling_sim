@@ -3,7 +3,7 @@
 import { simulate } from '../site/js/engine.js';
 import { DRUGS, DRUG, FLUIDS, combine, kinetics } from '../site/js/pharm.js';
 import { oxygen, lactateStep, perfusion, O2 } from '../site/js/oxygen.js';
-import { SHOCK, VS_MIN, createPatient, clonePatient, advance, settle, volumeExhausted, setDrug, give, setBleed, setUF, action, interfaces } from '../site/js/shockcore.js';
+import { SHOCK, VS_MIN, createPatient, clonePatient, advance, settle, volumeExhausted, setDrug, give, setBleed, setUF, action, interfaces, unischemic } from '../site/js/shockcore.js';
 import { CASES, CASE_BY, BUDGET, HOLD, EFFUSION_RATE, shown, start, step, stop, status, elapsed, apply, canAct, review, replay, minute } from '../site/js/shockgame.js';
 
 let failed = 0;
@@ -142,7 +142,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   const todo = (pt, e) => { if (e.k === 'drug') setDrug(pt, e.id, e.rate); else if (e.k === 'give') give(pt, e.kind); else if (e.k === 'uf') setUF(pt, e.v); else action(pt, e.id); };
   const at3 = (t) => t.toFixed(3);
   // one patient at one minute: the values as displayed, the engine's output and the determinants
-  const view = (pt) => ({ t: pt.t, s: shown(pt.out, pt), o: pt.out, svr: pt.r.eff.svr, pvr: pt.q.pvr, vs: pt.q.vStressed, floor: volumeExhausted(pt), pcd: pt.pcdFluid, tamp: pt.pcdRate > 0 });
+  const view = (pt) => ({ t: pt.t, s: shown(pt.out, pt), o: pt.out, svr: pt.r.eff.svr, pvr: pt.q.pvr, q: pt.q, fixed: pt.base.pvrFixed || 0, vs: pt.q.vStressed, floor: volumeExhausted(pt), pcd: pt.pcdFluid, tamp: pt.pcdRate > 0 });
   // The plans below are played on the 2.5 min clock, the fastest of the page, as a solve near the
   // threshold of RV ischemia takes up to 0.7 s. The reference paths and the minutes that the text
   // quotes are replayed on the 1 min clock.
@@ -189,10 +189,22 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   // without it (b). A sentence the list does not know fails, so a new sentence needs a new entry.
   // `m` is the match of the entry in the sentence, for the numbers the sentence quotes.
   const svPct = (a, b) => 100 * (a.o.sv / b.o.sv - 1);
+  // The oxygen balance of the RV with the ischemia rule off, solved for the two patients of the second
+  // replay: the change in demand and in supply with the treatment, in percent, and each patient's balance.
+  const un = (v) => (v.un ||= unischemic(v.q));
+  const bal = (a, b) => { const x = un(a), y = un(b); return { x, y, dem: 100 * (x.dR / y.dR - 1), sup: 100 * (x.sR / y.sR - 1) }; };
+  const quoted = (word, n, dirn, v) => (word === 'unchanged' ? Math.abs(v) < 1.5 : Math.abs(Math.abs(v) - n) <= 1 && Math.sign(v) === (dirn === 'higher' ? 1 : -1));
   const CLAIMS = [
-    [/RV ischemia is less .*RV Ees is higher/, (a, b) => a.o.ischR > b.o.ischR && a.o.rvEes > b.o.rvEes],
-    [/as the higher aortic pressure raises the coronary perfusion/, (a, b) => a.o.map > b.o.map],
-    [/as the lower aortic pressure lowers the coronary perfusion/, (a, b) => a.o.map < b.o.map],
+    [/RV ischemia is less .*RV Ees is higher/, (a, b) => a.o.ischR > b.o.ischR && a.o.rvEes > b.o.rvEes && (b.o.ischR >= 0.96 || a.o.ischR < 0.97)],
+    [/RV ischemia is worse .*RV Ees is lower/, (a, b) => a.o.ischR < b.o.ischR && a.o.rvEes < b.o.rvEes && (a.o.ischR >= 0.96 || b.o.ischR < 0.97)],
+    // the aortic pressure is named as the cause only when, with the ischemia rule off, the supply carries more of the difference than the demand
+    [/as the higher aortic pressure raises the coronary perfusion/, (a, b) => { const u = bal(a, b); return u.sup >= 4.5 && Math.abs(u.sup) >= Math.abs(u.dem) - 1 && u.x.map > u.y.map; }],
+    [/as the lower aortic pressure lowers the coronary perfusion/, (a, b) => { const u = bal(a, b); return u.sup <= -4.5 && Math.abs(u.sup) >= Math.abs(u.dem) - 1 && u.x.map < u.y.map; }],
+    [/the RV is ischemic [^,]* and not [^,]*(, as [^,]*)?, and RV Ees is lower/, (a, b) => a.o.ischR < 0.97 && b.o.ischR >= 0.96],
+    [/Before any ischemia, the oxygen demand of the RV is (unchanged|(\d+)% (higher|lower)) .*and its coronary supply is (unchanged|(\d+)% (higher|lower))(, so (supply exceeds demand|demand exceeds supply))?\./, (a, b, m) => {
+      const u = bal(a, b), turned = (a.o.ischR < 0.97) !== (b.o.ischR < 0.97);
+      const so = !m[8] || (m[8] === 'demand exceeds supply' ? u.x.sR < u.x.dR && u.y.sR >= u.y.dR && a.o.ischR < 0.97 : u.x.sR >= u.x.dR && u.y.sR < u.y.dR && b.o.ischR < 0.97);
+      return turned && so && quoted(m[1], +m[2], m[3], u.dem) && quoted(m[4], +m[5], m[6], u.sup); }],
     [/The RV is still ischemic at this aortic pressure/, (a, b) => a.o.ischR < 1 && a.o.map > b.o.map],
     [/MAP is lower because the systemic vascular resistance/, (a, b) => a.o.map < b.o.map && a.svr < b.svr],
     [/MAP is higher because the systemic vascular resistance/, (a, b) => a.o.map > b.o.map && a.svr > b.svr],
@@ -201,7 +213,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     [/([Tt]he LV is ischemic|LV ischemia is worse) .*LV Ees is lower/, (a, b) => a.o.ischL < 1 && a.o.ischL < b.o.ischL && a.o.lvEes < b.o.lvEes],
     [/the LV is ischemic [^,]* and not .*LV Ees is higher/, (a, b) => b.o.ischL < 1 && a.o.ischL > b.o.ischL && a.o.ischL >= 0.96 && a.o.lvEes > b.o.lvEes],
     [/the RV is ischemic [^,]* and not .*RV Ees is higher/, (a, b) => b.o.ischR < 1 && a.o.ischR > b.o.ischR && a.o.ischR >= 0.96 && a.o.rvEes > b.o.rvEes],
-    [/ischemi[ac] .*(with|without) .*Ees is (lower|higher)/, (a, b, m, text) => /^In the simulator /.test(text) || /^RV ischemia is (less|worse)/.test(text)],
+    [/ischemi[ac] .*(with|without) .*Ees is (lower|higher)/, (a, b, m, text) => /^In the simulator /.test(text)],
     [/LV ischemia is worse/, (a, b) => b.o.ischL < 1],
     [/LV ischemia is less .*LV Ees is higher/, (a, b) => a.o.ischL > b.o.ischL && a.o.lvEes > b.o.lvEes],
     [/([Tt]he RV is ischemic|RV ischemia is worse) .*RV Ees is lower/, (a, b) => a.o.ischR < 1 && a.o.ischR < b.o.ischR && a.o.rvEes < b.o.rvEes],
@@ -227,7 +239,8 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     [/[Cc]ardiac index is lower because (the heart rate is \d+|the baroreflex slows the heart rate)/, (a, b) => a.o.ci < b.o.ci && a.o.hr < b.o.hr],
     [/[Cc]ardiac index is higher because the heart rate is \d+/, (a, b) => a.o.ci > b.o.ci && a.o.hr > b.o.hr],
     [/With a smaller stressed volume the LV fills/, (a, b) => a.vs < b.vs],
-    [/The RV ejects against a lower pulmonary vascular resistance/, (a, b) => a.pvr < b.pvr && a.o.rvEesEa > b.o.rvEesEa],
+    [/of the pulmonary vascular resistance is fixed obstruction that a vasodilator does not lower, so the resistance is (\d+)% lower/, (a, b, m, text) => a.fixed === 0.5 && /^In the simulator half of the pulmonary/.test(text) && Math.round(100 * (1 - a.pvr / b.pvr)) === +m[1] && +m[1] >= 3 && a.o.ischR < 0.97 && b.o.ischR < 0.97 && /The fixed share is illustrative\.$/.test(text)],
+    [/The RV ejects against a lower pulmonary vascular resistance/, (a, b, m, text) => a.pvr < b.pvr && a.o.rvEesEa > b.o.rvEesEa && /half of the resistance is fixed obstruction/.test(text) === (a.fixed === 0.5) && /illustrative/.test(text) === (a.fixed > 0)],
     [/extract a smaller share of the oxygen/, (a, b) => a.o.svo2 > b.o.svo2],
     [/extract a larger share of the oxygen/, (a, b) => a.o.svo2 < b.o.svo2],
     [/With a higher (hemoglobin and a higher )?cardiac output/, (a, b) => a.o.ci > b.o.ci],
@@ -380,7 +393,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   }
   // the values each story quotes at takeover
   const TAKEOVER = { vasoplegia: { map: 55, ci: 5.3, hr: 114 }, tamponade: { map: 70, ci: 1.6, cvp: 11, hr: 88 }, cardiogenic: { ci: 1.8, map: 74, lap: 23, hr: 117 },
-    hemorrhage: { bled: 900, map: 86, hr: 79, ci: 2.5, vti: 18 }, peIschemia: { map: 44, ci: 0.8, cvp: 12, hr: 93, lac: 7.7 }, septicCM: { map: 81, ci: 3.1, scvo2: 68, lac: 2.6, ea: 1.65 } };
+    hemorrhage: { bled: 900, map: 86, hr: 79, ci: 2.5, vti: 18 }, peIschemia: { map: 44, ci: 0.8, cvp: 12, hr: 93, lac: 7.6 }, septicCM: { map: 81, ci: 3.1, scvo2: 68, lac: 2.6, ea: 1.65 } };
   for (const c of CASES) {
     const g0 = start(c.id), st0 = status(g0);
     check(`case ${c.id}: takeover values of the story`, Object.entries(TAKEOVER[c.id]).every(([k, v]) => g0.s0[k] === v), JSON.stringify(g0.s0));
@@ -439,7 +452,9 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
       ['esmolol with norepinephrine', [[0, drug('esmolol', 50)], [0, drug('norepinephrine', 0.1)]]], ['phenylephrine with crystalloid', [[0, drug('phenylephrine', 100)], [0, fluid]]]],
     hemorrhage: [['fluid removal 1000 mL/h with epinephrine', [[0, uf(1000)], [0, drug('epinephrine', 0.05)]]], ['control and red cells at 22.5 min', [[22.5, act('control')], [22.5, blood], [22.5, blood]]], ['control at 15 min, one unit', [[15, act('control')], [15, blood]]],
       ['norepinephrine and red cells, control at 15 min', [[0, drug('norepinephrine', 0.1)], [0, blood], [0, blood], [15, act('control')]]]],
-    peIschemia: [['norepinephrine 0.05 with dobutamine', [[0, drug('norepinephrine', 0.05)], [0, drug('dobutamine', 5)]]]],
+    peIschemia: [['norepinephrine 0.05 with dobutamine', [[0, drug('norepinephrine', 0.05)], [0, drug('dobutamine', 5)]]], ['ino 40', [[0, drug('ino', 40)]]], ['epoprostenol 8', [[0, drug('epoprostenol', 8)]]],
+      ['norepinephrine 0.05 with ino 20', [[0, drug('norepinephrine', 0.05)], [0, drug('ino', 20)]]], ['norepinephrine 0.04', [[0, drug('norepinephrine', 0.04)]]], ['norepinephrine 0.04 with ino 20', [[0, drug('norepinephrine', 0.04)], [0, drug('ino', 20)]]], ['norepinephrine 0.06', [[0, drug('norepinephrine', 0.06)]]],
+      ['norepinephrine 0.05 with fluid removal 1000 mL/h', [[0, drug('norepinephrine', 0.05)], [0, uf(1000)]]], ['norepinephrine 0.1 with nitroprusside 0.5', [[0, drug('norepinephrine', 0.1)], [0, drug('nitroprusside', 0.5)]]], ['norepinephrine 0.1 with dobutamine 2.5', [[0, drug('norepinephrine', 0.1)], [0, drug('dobutamine', 2.5)]]], ['ino 40 with milrinone 0.75', [[0, drug('ino', 40)], [0, drug('milrinone', 0.75)]]]],
     septicCM: [['norepinephrine stopped, dobutamine', [[0, drug('norepinephrine', 0)], [0, drug('dobutamine', 5)]]], ['norepinephrine stopped, vasopressin', [[0, drug('norepinephrine', 0)], [0, drug('vasopressin', 0.03)]]],
       ['norepinephrine 0.2, back to 0.1 at 10 min', [[0, drug('norepinephrine', 0.2)], [10, drug('norepinephrine', 0.1)]]], ['epinephrine with red cells', [[0, drug('epinephrine', 0.05)], [0, blood], [0, blood]]]],
   };
@@ -507,9 +522,11 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     { const g = at('hemorrhage', 'control and red cells at 22.5 min'), r = review(g);
       check('case hemorrhage: hemostasis and red cells at 22.5 min end as recovered, after the loss limit, and the review gives one minute for both', g.end === 'recovered' && crossedAt(g, 'loss') !== null && /at 23 min/.test(r.limits.join(' ')) && r.items.some((x) => /^Hemostasis at 23 min/.test(x.label)), `${tell(g)}; ${r.limits.join(' ')}; ${r.items.map((x) => x.label).join('; ')}`); }
 
-    check('case peIschemia: norepinephrine 0.1 or inhaled nitric oxide alone meet the goals, as the page says', at('peIschemia', 'norepinephrine 0.1').end === 'solved' && at('peIschemia', 'ino 20').end === 'solved' && says(at('peIschemia', 'ino 20'), /illustrative/), names('peIschemia', ['solved']));
+    check('case peIschemia: norepinephrine 0.1 alone meets the goals, norepinephrine 0.04 does only with inhaled nitric oxide 20 ppm, as the page says, and 0.06 does alone', at('peIschemia', 'norepinephrine 0.1').end === 'solved' && at('peIschemia', 'norepinephrine 0.04').end === 'time' && at('peIschemia', 'norepinephrine 0.04 with ino 20').end === 'solved' && at('peIschemia', 'norepinephrine 0.04 with ino 20').pt.out.ischR > 0.99 && at('peIschemia', 'norepinephrine 0.05 with ino 20').end === 'solved' && at('peIschemia', 'norepinephrine 0.06').end === 'solved', names('peIschemia', ['solved']));
+    check('case peIschemia: no pulmonary vasodilator alone meets the goals, and the RV stays ischemic on each', ['ino 20', 'ino 40', 'epoprostenol 4', 'epoprostenol 8', 'ino 40 with milrinone 0.75'].every((x) => at('peIschemia', x).end === 'time' && !met(at('peIschemia', x), 'map') && at('peIschemia', x).pt.out.ischR < 0.5), ['ino 20', 'ino 40', 'epoprostenol 4', 'epoprostenol 8', 'ino 40 with milrinone 0.75'].map((x) => `${x}: ${tell(at('peIschemia', x))}`).join('; '));
+    check('case peIschemia: the review of inhaled nitric oxide states the fixed half and that it is illustrative', says(at('peIschemia', 'ino 20'), /In the simulator half of the pulmonary vascular resistance is fixed obstruction that a vasodilator does not lower, so the resistance is 14% lower with the inhaled nitric oxide and the RV is still ischemic\. The fixed share is illustrative\./) && says(at('peIschemia', 'norepinephrine 0.04 with ino 20'), /The RV ejects against a lower pulmonary vascular resistance\. In the simulator half of the resistance is fixed obstruction that a vasodilator does not lower, and that share is illustrative\./), review(at('peIschemia', 'ino 20')).items.map((x) => x.lines.join(' ')).join(' | '));
     check('case peIschemia: norepinephrine 0.05, dobutamine, crystalloid, red cells and fluid removal alone do not', ['norepinephrine 0.05', 'dobutamine 5', 'dobutamine 10', 'crystalloid 500 mL', 'red cells 2 units', 'fluid removal 500 mL/h'].every((x) => at('peIschemia', x).end === 'time' && !met(at('peIschemia', x), 'map')));
-    check('case peIschemia: dobutamine added to norepinephrine leaves the RV ischemic and lactate rising', at('peIschemia', 'norepinephrine 0.1 with dobutamine 5').end === 'time' && !met(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5'), 'lac') && says(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5'), /RV ischemia is worse with the dobutamine/) && says(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5'), /is still rising/));
+    check('case peIschemia: dobutamine added to norepinephrine leaves the RV ischemic and lactate rising', at('peIschemia', 'norepinephrine 0.1 with dobutamine 5').end === 'time' && !met(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5'), 'lac') && says(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5'), /^In the simulator the RV is ischemic with the dobutamine and not without it, and RV Ees is lower\.$/) && says(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5'), /^Before any ischemia, the oxygen demand of the RV is 26% higher with the dobutamine and its coronary supply is 1% higher, so demand exceeds supply\.$/) && !says(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5'), /lower aortic pressure/) && says(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5'), /is still rising/) && at('peIschemia', 'norepinephrine 0.1 with dobutamine 2.5').end === 'solved', review(at('peIschemia', 'norepinephrine 0.1 with dobutamine 5')).items.map((x) => x.lines.join(' ')).join(' | '));
 
     check('case septicCM: every solved plan has dobutamine, milrinone or nitroprusside running', ended('septicCM', ['solved']).every((x) => running(at('septicCM', x), ['dobutamine', 'milrinone', 'nitroprusside'])) && at('septicCM', 'dobutamine 5').end === 'solved', names('septicCM', ['solved']));
     { const g = at('septicCM', 'norepinephrine stopped'), s = status(g).s;
@@ -560,8 +577,11 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     check('case hemorrhage: on the 2.5 min clock the wait for hemostasis reads zero at 15 min, when the action is allowed', canAct(g, 'control') && status(g).unlock.wait === 0 && Math.abs(g.pt.t - 15) < 1e-9, `t ${g.pt.t}, wait ${status(g).unlock.wait}`); }
 
   // ---- numbers quoted on the page, on the 1 min clock ----
-  check('case text: SVR 25% lower in the vasoplegia case, PVR 30% higher in the embolism case',
-    Math.abs(start('vasoplegia').pt.base.svr / createPatient('vasoplegia').base.svr - 0.75) < 1e-9 && Math.abs(start('peIschemia').pt.base.pvr / createPatient('peIschemia').base.pvr - 1.3) < 1e-9);
+  check('case text: SVR 25% lower in the vasoplegia case', Math.abs(start('vasoplegia').pt.base.svr / createPatient('vasoplegia').base.svr - 0.75) < 1e-9);
+  { const same = (id) => { const g = start(id), pt = createPatient(id); return JSON.stringify(g.pt.base) === JSON.stringify(pt.base) && JSON.stringify(g.pt.out) === JSON.stringify(pt.out) && JSON.stringify(g.pt.drugs) === JSON.stringify(pt.drugs) && g.pt.pcdRate === pt.pcdRate; };
+    check('case text: four of the six case patients differ from the free-practice patient; the embolism and cardiogenic patients are the same', CASES.filter((c) => !same(c.id)).map((c) => c.id).join() === 'vasoplegia,tamponade,hemorrhage,septicCM', CASES.filter((c) => !same(c.id)).map((c) => c.id).join()); }
+  { const pt = createPatient('peIschemia'), ref = createPatient('peIschemia'); ref.lac = 1; ref.lacB2 = 0; advance(ref, 30);
+    check('case text: the embolism patient is seen 30 minutes after the embolism, with the lactate of 30 minutes in this state', pt.sc.since === 30 && Math.abs(pt.out.lac - ref.out.lac) < 1e-6 && pt.out.lac.toFixed(1) === '7.6', `${f2(pt.out.lac)} against ${f2(ref.out.lac)}`); }
   { const pt = createPatient('vasoplegia'); let run = 0, best = 0;
     for (let t = 0; t < 60; t++) { if (t % 15 === 0) give(pt, 'crystalloid'); advance(pt, 1); run = +pt.out.map.toFixed(0) >= 65 ? run + 1 : 0; best = Math.max(best, run); }
     check('case text: crystalloid alone holds the free-practice vasoplegia patient at a MAP of 65 mmHg', best >= HOLD, `${best} min`); }
@@ -569,9 +589,9 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     check('case text: the hemopericardium of the tamponade case grows by 0.5 mL/min until drained, and the cardiac index falls with it', EFFUSION_RATE === 0.5 && Math.abs(g.pt.pcdFluid - g.pt0.pcdFluid - 15) < 1e-6 && g.pt.out.ci < ci0 - 0.1 && createPatient('tamponade').pcdRate === 0, `${f2(ci0)} to ${f2(g.pt.out.ci)}`);
     apply(g, act('drain')); const left = g.pt.pcdFluid; step(g, 5);
     check('case text: the hemopericardium stops growing once drained', g.pt.pcdFluid === left && g.pt.pcdRate === 0); }
-  { const pt = createPatient('peIschemia'), map0 = pt.out.map; setUF(pt, 500);
-    while (pt.removed < 95 && pt.out.map < 65) advance(pt, 1);
-    check('case text: the free-practice embolism patient leaves shock after removal of less than 100 mL', map0 < 65 && pt.out.map >= 65 && pt.removed < 100, `MAP ${f2(map0)} to ${f2(pt.out.map)} after ${pt.removed.toFixed(0)} mL`); }
+  { const pt = createPatient('peIschemia'), map0 = pt.out.map; setUF(pt, 1000); let top = map0, isch = 0;
+    for (let t = 0; t < 60; t++) { advance(pt, 1); top = Math.max(top, pt.out.map); isch = Math.max(isch, pt.out.ischR); }
+    check('fluid removal of up to 1 L does not end the shock of the embolism patient: MAP never rises and the RV stays ischemic', map0 < 65 && top <= map0 + 0.05 && isch < 0.5 && pt.removed > 990 && pt.out.map < map0 - 5, `MAP ${f2(map0)} to ${f2(pt.out.map)}, highest ${f2(top)}, after ${pt.removed.toFixed(0)} mL`); }
   check('case text: the septic case with a depressed LV is taken over on norepinephrine 0.1, and the hemorrhage case 30 min into a bleed of 30 mL/min', start('septicCM').pt.drugs.norepinephrine.rate === 0.1 && start('hemorrhage').pt.bleed === 30 && start('hemorrhage').s0.bled === 900);
   { const pt = createPatient('hemorrhage'); let at0 = null, later = null;
     for (let t = 1; t <= 70 && !later; t++) { advance(pt, 1); if (!at0 && volumeExhausted(pt)) at0 = { t, bled: pt.bled, map: pt.out.map, ci: pt.out.ci }; else if (at0 && t === at0.t + 5) later = { map: pt.out.map, ci: pt.out.ci }; }
@@ -586,8 +606,22 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     check(`case text: lactate has not fallen after an hour on the reference treatment of ${id}`, g.pt.out.map >= 65 && lac >= g.s0.lac, `${g.s0.lac} to ${lac}`); }
   { const g = replay('vasoplegia', [[0, drug('dobutamine', 5)]]), o = g.pt.out, u = replay('vasoplegia', []).pt.out;
     check('case text: dobutamine 5 makes the LV of the low-tone patient ischemic at a diastolic pressure of 33 mmHg and a heart rate of 128/min, with a flow reserve of 5', o.ischL < 0.9 && u.ischL === 1 && o.lvEes < u.lvEes && Math.round(o.dbp) === 33 && Math.round(o.hr) === 128 && g.pt.q.cfr === 5, `DBP ${f2(o.dbp)}, HR ${f2(o.hr)}, ischemia ${f2(o.ischL)}`); }
-  { const g = replay('peIschemia', [[0, drug('ino', 20)]]);
-    check('case text: inhaled nitric oxide alone meets the goals of the embolism case on the 1 min clock', g.end === 'solved', tell(g)); }
+  { const at30 = (fn) => { const pt = createPatient('peIschemia'); fn(pt); for (let t = 0; t < 30; t++) advance(pt, 1); return pt; };
+    const no20 = at30((p) => setDrug(p, 'ino', 20)), no40 = at30((p) => setDrug(p, 'ino', 40)), ne04 = at30((p) => setDrug(p, 'norepinephrine', 0.04)), both = at30((p) => { setDrug(p, 'norepinephrine', 0.04); setDrug(p, 'ino', 20); }), ne1 = at30((p) => setDrug(p, 'norepinephrine', 0.1));
+    const fall = (pt) => Math.round((1 - pt.q.pvr / pt.base.pvr) * 100);
+    check('case text: half of the PVR of the embolism patient is fixed, and inhaled nitric oxide lowers the PVR by 14% at 20 ppm and by 16% at 40 ppm', no20.base.pvrFixed === 0.5 && fall(no20) === 14 && fall(no40) === 16, `${fall(no20)}%, ${fall(no40)}%`);
+    check('case text: the RV remains ischemic on inhaled nitric oxide alone at 20 and at 40 ppm', no20.out.ischR < 0.5 && no40.out.ischR < 0.5 && no20.out.map < 65 && no40.out.map < 65, `MAP ${f2(no20.out.map)}, ${f2(no40.out.map)}`);
+    check('case text: norepinephrine 0.04 does not reverse the RV ischemia alone and reverses it with inhaled nitric oxide at 20 ppm', ne04.out.ischR < 0.5 && both.out.ischR > 0.99 && both.out.map >= 65 && DRUG.norepinephrine.step === 0.02, `ischemia ${f2(ne04.out.ischR)}, ${f2(both.out.ischR)}`);
+    check('case text: with the ischemia reversed by norepinephrine 0.1 the simulated RV generates a mean PA pressure of 52 mmHg', ne1.out.ischR === 1 && Math.round(ne1.out.mpap) === 52, f2(ne1.out.mpap));
+    { const dob = at30((p) => { setDrug(p, 'norepinephrine', 0.1); setDrug(p, 'dobutamine', 5); }), x = unischemic(dob.q), y = unischemic(ne1.q), dem = 100 * (x.dR / y.dR - 1), sup = 100 * (x.sR / y.sR - 1);
+      check('with the ischemia rule off, dobutamine 5 added to norepinephrine 0.1 raises MAP and the oxygen demand of the RV while its coronary supply changes by under 3%, and demand then exceeds supply', dob.out.ischR < 0.5 && ne1.out.ischR > 0.99 && x.map > y.map + 3 && dem > 20 && dem < 30 && Math.abs(sup) < 3 && x.sR < x.dR && y.sR >= y.dR, `MAP ${f2(x.map)} against ${f2(y.map)}, demand ${f2(dem)}%, supply ${f2(sup)}%`); }
+    { const lines = (plan) => review(replay('peIschemia', plan)).items.map((x) => x.lines.join(' ')).join(' ');
+      check('review: the fixed-obstruction sentence is for pulmonary vasodilators and is not printed for nitroprusside or milrinone', !/fixed obstruction/.test(lines([[0, drug('nitroprusside', 0.5)]])) && !/fixed obstruction/.test(lines([[0, drug('milrinone', 0.75)]])) && /fixed obstruction/.test(lines([[0, drug('epoprostenol', 8)]])));
+      check('review: a liter of crystalloid in the embolism patient is not described as raising venous return and stroke volume', !/Venous return and stroke volume are higher/.test(lines([[0, fluid], [15, fluid]])) && /raises the CVP in a larger proportion than the stroke volume/.test(lines([[0, fluid], [15, fluid]]))); }
+    const wu = (pvr) => { const pt = createPatient('peIschemia'); pt.base.pvr = pvr; advance(pt, 0.01); return { wu: pt.r.hemo.PVR_WU, isch: pt.out.ischR }; }, lo = wu(0.65), hi = wu(0.66), own = wu(createPatient('peIschemia').base.pvr);
+    check('case text: the RV of the untreated embolism patient is ischemic above a PVR of about 12 WU, and the patient has a PVR of 15 WU', lo.isch > 0.99 && hi.isch < 0.5 && lo.wu > 11.4 && lo.wu < hi.wu && hi.wu < 11.8 && own.wu.toFixed(0) === '15', `${f2(lo.wu)} WU not ischemic, ${f2(hi.wu)} WU ischemic, patient ${f2(own.wu)} WU`);
+    const g = replay('peIschemia', [[0, drug('ino', 20)]]);
+    check('case text: inhaled nitric oxide alone does not meet the goals of the embolism case on the 1 min clock', g.end === 'time' && status(g).s.map < 65, tell(g)); }
   // crystalloid in the vessels, as the review states it: about a fifth half an hour after a bolus, about a tenth 20 min after one in sepsis
   { const left = (id, wait) => { const pt = createPatient(id), v0 = pt.transient + pt.retained; give(pt, 'crystalloid'); for (let t = 0; t < FLUIDS.crystalloid.over + wait; t++) advance(pt, 1, false); return (pt.transient + pt.retained - v0) / FLUIDS.crystalloid.vol; };
     const plain = left('cardiogenic', 30), septic = left('vasoplegia', 20);
