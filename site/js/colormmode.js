@@ -220,3 +220,6 @@ export function nyquistLabels(g, { bar: { x, y, length } }, N) {
   g.fillText('+' + Math.round(N), x, y - 6);
   g.fillText('−' + Math.round(N), x, y + length + 14);
 }
+
+// Atrial contraction starts while mitral velocity is still within 5% of E, so no separate early wave remains.
+export const wavesFused = (F) => F.U(F.tA) >= 0.95 * F.E;

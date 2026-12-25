@@ -1,7 +1,7 @@
 // Read the first red-to-blue transition after aortic closure from RGBA alone.
 import assert from 'node:assert/strict';
-import { PATIENTS, icuState, mmodeField, contour, measuredVp, fitSlope, MM } from '../site/js/vpcore.js';
-import { mmodeLayout, sampleMmode, renderMmode } from '../site/js/colormmode.js';
+import { PATIENTS, icuState, bedState, mmodeField, contour, measuredVp, fitSlope, MM } from '../site/js/vpcore.js';
+import { mmodeLayout, sampleMmode, renderMmode, wavesFused } from '../site/js/colormmode.js';
 
 function trace(rgba, p, t0) {
   const { width, height, pw, ph, x0, top, px, py, toData } = p;
@@ -73,6 +73,15 @@ for (const { id } of PATIENTS) for (const af of [false, true]) {
       renderMmode(sampleMmode(F, r, p), F.E / 2, out);
       assert.ok(Buffer.from(out.buffer).equals(Buffer.from(original.buffer)), label + ' deterministic acquisition');
     }
+  }
+}
+// Slow relaxation at 87/min: E and A fuse as found and separate at 60/min. The other patients keep two waves.
+for (const { id, params } of PATIENTS) {
+  const fused = (s) => wavesFused(mmodeField(s.sol.r, s.Vp)), s = icuState(id);
+  assert.equal(fused(s), id === 'vasoTau', id + ' fused E and A waves');
+  if (id === 'vasoTau') {
+    assert.equal(Math.round(60 / mmodeField(s.sol.r, s.Vp).T), 87, 'heart rate in the caption');
+    assert.ok(!fused(bedState({ ...params, hr: 60, gHR: 0 })), 'separate waves at 60/min');
   }
 }
 assert.ok(count > 0);

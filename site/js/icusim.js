@@ -4,7 +4,7 @@
 // volume steps, the inotrope and the rhythm, and only the e′ reading and E/e′ follow it.
 import { drawPlot, svgPoint, svgEl, swatch } from './plot.js';
 import { PATIENTS, VOLS, icuState, withEp, mmodeField, contour, fitSlope, MM } from './vpcore.js';
-import { mmodeLayout, sampleMmode, renderMmode, mmodeFrame, nyquistLabels } from './colormmode.js';
+import { mmodeLayout, sampleMmode, renderMmode, mmodeFrame, nyquistLabels, wavesFused } from './colormmode.js';
 
 const $ = (s) => document.querySelector(s);
 const f = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '–');
@@ -60,6 +60,7 @@ export function initIcu() {
       cur = state(S.vol);
       field = mmodeField(cur.sol.r, cur.Vp);
       drag = null;
+      $('#mm-fused').textContent = !S.af && wavesFused(field) ? `At a heart rate of ${f(60 / field.T)}/min, atrial contraction begins before E has decelerated, and the E and A waves are fused. Fusion at faster heart rates leaves no separate early wave, which limits the measurement of E and of E/Vp.` : '';
       tiles(); drawMmode(); sweep();
       $('#icu-status').textContent = '';
     }, 10);
