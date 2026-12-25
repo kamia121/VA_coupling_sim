@@ -3,7 +3,7 @@
 // run the same code. Drug kinetics act over minutes and the circulation settles within beats, so
 // each tick solves the quasi-steady state from a warm start.
 import { simulate, NORMAL } from './engine.js';
-import { presetById } from './presets.js';
+import { presetById, pvrFactor } from './presets.js';
 import { DRUG, DRUGS, FLUIDS, LEAK, kinetics, combine } from './pharm.js';
 import { O2, oxygen, lactateStep, perfusion } from './oxygen.js';
 
@@ -27,8 +27,8 @@ export const SHOCK = [
   { id: 'cardiogenic', label: 'Cardiogenic shock (acute LV failure)',
     params: { lvEes: 0.6, lvV0: 15, lvBeta: 0.035, svr: 1.0, hr: 95, vStressed: 850, kFFR: 0 }, hb: 12.5,
     text: 'An acute fall in LV Ees after a large infarction. Ea/Ees is high, cardiac output is low, and the LA pressure is high, so the LV–arterial interface uncouples and the congestion reaches the lungs.' },
-  { id: 'peIschemia', label: 'Acute PE with RV ischemia', params: P('peIschemia'), hb: 13,
-    text: 'An abrupt rise in pulmonary vascular resistance (PVR) increases the load on a nonhypertrophied RV. The RV dilates, displacing the interventricular septum toward the LV. As RV wall stress and oxygen demand increase, coronary perfusion becomes inadequate and RV contractility (Ees) falls. The RV can no longer generate sufficient contractile force for its pulmonary arterial load. Right atrial pressure rises, producing systemic venous congestion.' },
+  { id: 'peIschemia', label: 'Acute PE with RV ischemia', params: P('peIschemia'), hb: 13, since: 30,
+    text: 'An abrupt rise in pulmonary vascular resistance (PVR) increases the load on a nonhypertrophied RV. The RV dilates, displacing the interventricular septum toward the LV. As RV wall stress and oxygen demand increase, coronary perfusion becomes inadequate and RV contractility (Ees) falls. The RV can no longer generate sufficient contractile force for its pulmonary arterial load. Right atrial pressure rises, producing systemic venous congestion. The patient is seen 30 minutes after the embolism.' },
   { id: 'pahDecomp', label: 'Decompensated PAH', params: P('pahDecomp'), hb: 13,
     text: 'Chronic pulmonary vascular disease with a hypertrophied RV that can no longer match its load. RAP is high and cardiac output is low.' },
   { id: 'tamponade', label: 'Cardiac tamponade', params: P('tamponade'), hb: 13,
@@ -41,6 +41,11 @@ export const SHOCK = [
 ];
 export const SHOCK_BY = Object.fromEntries(SHOCK.map((s) => [s.id, s]));
 
+// The smallest stressed volume the lab simulates, mL. Below it the circulation is not solved, so a
+// further loss changes nothing that is displayed.
+export const VS_MIN = 120;
+export const volumeExhausted = (pt) => pt.q.vStressed <= VS_MIN;
+
 export function createPatient(id) {
   const sc = SHOCK_BY[id] || SHOCK[0];
   const base = { ...NORMAL, ...sc.params };
@@ -51,14 +56,16 @@ export function createPatient(id) {
     boluses: [],                        // { kind, left (mL), rate (mL/min) }
     transient: 0, retained: 0, bled: 0, refill: 0, removed: 0, given: 0,
     bleed: sc.bleed || 0, ufRate: 0,    // mL/min, mL/h
-    pcdFluid: base.pcdFluid,
+    pcdFluid: base.pcdFluid, pcdRate: 0,   // mL, and mL/min of accumulation until drainage
     hbMass: (sc.hb ?? O2.hb) * BV0 / 100,
-    lac: null, warm: null, r: null, out: null,
+    lac: null, lacB2: 0, warm: null, r: null, out: null,
     log: [], hist: [],
   };
   solve(pt);
-  // lactate starts as if the patient had been in this state for an hour
-  pt.lac = lactateStep(1, 60, lacInput(pt));
+  // lactate starts as if the patient had been in this state for an hour, or for `since` minutes
+  const since = sc.since ?? 60;
+  pt.lac = lactateStep(1, since, lacInput(pt));
+  pt.lacB2 = lactateStep(0, since, { ...lacInput(pt), part: 'beta2' });
   pt.out = readout(pt);
   record(pt);
   return pt;
@@ -73,8 +80,8 @@ function params(pt) {
     q: {
       ...b,
       svr: b.svr * m.svr, lvEes: b.lvEes * m.ees, rvEes: b.rvEes * m.ees,
-      hr: Math.min(180, Math.max(35, b.hr * m.hr)), pvr: b.pvr * m.pvr, tau: b.tau * m.tau,
-      vStressed: Math.max(120, b.vStressed + FS * dBV(pt) + m.vol),
+      hr: Math.min(180, Math.max(35, b.hr * m.hr)), pvr: b.pvr * pvrFactor(b, m.pvr), tau: b.tau * m.tau,
+      vStressed: Math.max(VS_MIN, b.vStressed + FS * dBV(pt) + m.vol),
       pcdFluid: pt.pcdFluid,
     },
     m,
@@ -98,7 +105,11 @@ function lacInput(pt) {
 }
 
 // Advance the clock by dt minutes (sub-stepped at ≤ 1 min), then re-solve the circulation.
-export function advance(pt, dt) {
+// With solveAfter false only the drug levels, the volumes and the clock move, and the circulation
+// is left as last solved; `settle` then solves it. The circulation depends only on the drug levels
+// and volumes of the moment, so the two together give the state a run with a solve at every step
+// reaches, except for lactate, which integrates the perfusion of the last solve.
+export function advance(pt, dt, solveAfter = true) {
   const n = Math.max(1, Math.ceil(dt / 1)), h = dt / n;
   const leak = pt.sc.sepsis ? LEAK : null;
   const lin = lacInput(pt);
@@ -122,12 +133,34 @@ export function advance(pt, dt) {
     pt.bled += lost; pt.hbMass -= lost * hb;
     pt.refill += (0.3 * pt.bled - pt.refill) * (1 - Math.exp(-h / 90));
     pt.removed += pt.ufRate / 60 * h;
+    pt.pcdFluid += pt.pcdRate * h;
     pt.lac = lactateStep(pt.lac, h, lin);
+    pt.lacB2 = lactateStep(pt.lacB2, h, { ...lin, part: 'beta2' });   // the part of the lactate produced through β2 stimulation
     pt.t += h;
   }
+  if (!solveAfter) return pt.out;
   solve(pt);
   pt.out = readout(pt);
   record(pt);
+  return pt.out;
+}
+// An independent copy of a patient, so that a case can be replayed from the same starting point.
+// The oxygen demand and coronary supply of each ventricle for a set of parameters, solved with the
+// ischemia rule off. A review uses it to say what a treatment does to the balance before any ischemia,
+// as the pressures of an ischemic patient already include the consequences of the ischemia.
+export function unischemic(q) {
+  const h = simulate({ ...q, coronary: false }).hemo;
+  return { map: h.MAP, dR: h.demandR, sR: h.supplyR * h.demandR, dL: h.demandL, sL: h.supplyL * h.demandL };
+}
+
+export function clonePatient(pt) {
+  return { ...pt, base: { ...pt.base }, drugs: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, { ...v }])),
+    boluses: pt.boluses.map((b) => ({ ...b })), warm: pt.warm ? structuredClone(pt.warm) : null, log: [], hist: [] };
+}
+// Solve the circulation for the present drug levels and volumes, without adding to the history.
+export function settle(pt) {
+  solve(pt);
+  pt.out = readout(pt);
   return pt.out;
 }
 
@@ -147,7 +180,7 @@ export function setBleed(pt, v) { pt.bleed = Math.max(0, v); logEvent(pt, pt.ble
 export function setUF(pt, v) { pt.ufRate = Math.max(0, v); logEvent(pt, pt.ufRate ? `Fluid removal ${pt.ufRate} mL/h` : 'Fluid removal stopped'); }
 export function action(pt, id) {
   if (id === 'control') setBleed(pt, 0);
-  if (id === 'drain') { pt.pcdFluid = Math.max(0, pt.pcdFluid - 200); logEvent(pt, `Pericardial drainage 200 mL (${pt.pcdFluid.toFixed(0)} mL left)`); }
+  if (id === 'drain') { pt.pcdRate = 0; pt.pcdFluid = Math.max(0, pt.pcdFluid - 200); logEvent(pt, `Pericardial drainage 200 mL (${pt.pcdFluid.toFixed(0)} mL left)`); }
 }
 function fmtDose(v) { return v < 0.1 ? v.toFixed(3).replace(/0+$/, '') : v < 10 ? String(+v.toFixed(3)) : v.toFixed(0); }
 function logEvent(pt, text) { pt.log.push({ t: pt.t, text }); }
@@ -165,7 +198,7 @@ export function readout(pt) {
     vti: lv.SVout / O2.lvotArea, tapse, tapsePasp: tapse / h.PASP,
     grad: h.avPeakGrad, pmsf: h.Pmsf, vrGrad: h.vrGrad, rvr: h.Rvr,
     hb: o.hb, do2: ox.do2, do2kg: ox.do2kg, do2crit: ox.do2crit, vo2: ox.vo2, er: ox.er, svo2: ox.svo2, gap: ox.gap,
-    lac: pt.lac ?? 1, ...pf,
+    lac: pt.lac ?? 1, lacB2: pt.lacB2 ?? 0, ...pf,
     reflex: r.eff.reflex, ischR: h.ischR, ischL: h.ischL,
     balance: dBV(pt), given: pt.given, bled: pt.bled,
   };

@@ -2151,6 +2151,39 @@ export const REFS = [
   "pages": "433-40",
   "pmid": "11868048",
   "doi": "10.1067/mhj.2002.119893"
+ },
+ {
+  "key": "kline2019",
+  "authors": "Kline JA, Puskarich MA, Jones AE, Mastouri RA, Hall CL, Perkins A, Gundert EE, Lahm T",
+  "title": "Inhaled nitric oxide to treat intermediate risk pulmonary embolism: a multicenter randomized controlled trial",
+  "journal": "Nitric Oxide",
+  "year": 2019,
+  "volume": "84",
+  "pages": "60-68",
+  "pmid": "30633959",
+  "doi": "10.1016/j.niox.2019.01.006"
+ },
+ {
+  "key": "bottiger1996",
+  "authors": "Böttiger BW, Motsch J, Dörsam J, Mieck U, Gries A, Weimann J, Martin E",
+  "title": "Inhaled nitric oxide selectively decreases pulmonary artery pressure and pulmonary vascular resistance following acute massive pulmonary microembolism in piglets",
+  "journal": "Chest",
+  "year": 1996,
+  "volume": "110",
+  "pages": "1041-1047",
+  "pmid": "8874266",
+  "doi": "10.1378/chest.110.4.1041"
+ },
+ {
+  "key": "schultz2020",
+  "authors": "Schultz J, Andersen A, Gade IL, Kjaergaard B, Nielsen-Kudsk JE",
+  "title": "Riociguat, sildenafil and inhaled nitric oxide reduces pulmonary vascular resistance and improves right ventricular function in a porcine model of acute pulmonary embolism",
+  "journal": "Eur Heart J Acute Cardiovasc Care",
+  "year": 2020,
+  "volume": "9",
+  "pages": "293-301",
+  "pmid": "31025569",
+  "doi": "10.1177/2048872619840772"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));

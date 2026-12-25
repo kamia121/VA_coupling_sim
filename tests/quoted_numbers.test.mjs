@@ -1,7 +1,7 @@
 // Every number the prose quotes from the model, recomputed. If the model changes, this test names the
 // sentence that has to change with it. Run with: node tests/quoted_numbers.test.mjs
 import { simulate, NORMAL, cardiacPhases } from '../site/js/engine.js';
-import { PRESETS, INTERVENTIONS, presetById } from '../site/js/presets.js';
+import { PRESETS, INTERVENTIONS, DOSES, presetById, pvrFactor, applyDoses, doseSummary } from '../site/js/presets.js';
 import { createPatient, advance, setDrug, give } from '../site/js/shockcore.js';
 import { oxygen } from '../site/js/oxygen.js';
 import { guyton } from '../site/js/interfaces.js';
@@ -143,13 +143,32 @@ q('Advanced: HFrEF CO at 130/min', sim('h130', { ...P('hfref'), hr: 130, baro: 0
 q('Advanced: baroreflex vasodilator HR', S.nD.eff.hr, 77, 0.6);
 q('Advanced: normal coronary supply / demand', n.hemo.supplyL, 5, 0.1);
 const pI = sim('pI', P('peIschemia')), pI0 = sim('pI0', { ...P('peIschemia'), coronary: 0 }), pIN = sim('pIN', iv('norepi', P('peIschemia')));
-q('PE ischemia: PVR (about 12 WU)', pI.hemo.PVR_WU, 12, 0.4); q('PE ischemia: RV Ees', pI.rv.Ees, 0.17, 0.006); q('PE ischemia: CO', pI.hemo.CO, 1.9, 0.06);
-q('PE ischemia: MAP', pI.hemo.MAP, 49, 0.6); q('PE ischemia: CO coronary off', pI0.hemo.CO, 3.8, 0.06); q('PE ischemia: septal shift', -pI.hemo.VsptED, 17, 0.6);
-q('PE ischemia: mPAP', pI.hemo.mPAP, 24, 0.6); q('PE ischemia: norepi MAP', pIN.hemo.MAP, 88, 0.6); q('PE ischemia: norepi CO', pIN.hemo.CO, 3.5, 0.06);
-q('PE ischemia: norepi mPAP', pIN.hemo.mPAP, 44, 0.6); q('PE ischemia: norepi RV ischemia resolved', pIN.hemo.ischR, 1, 0.001);
-q('PE ischemia: fluid RAP', sim('pIF', iv('fluid', P('peIschemia'))).hemo.RAP, 15, 0.5);
-q('PE ischemia: inotrope does not reverse', sim('pII', iv('dobut', P('peIschemia'))).hemo.ischR, 0.3, 0.05);
-q('PE ischemia: pulmonary vasodilator reverses', sim('pIP', iv('pvd', P('peIschemia'))).hemo.ischR, 1, 0.001);
+q('PE ischemia: PVR (about 15 WU)', pI.hemo.PVR_WU, 15, 0.05); q('PE ischemia: RV Ees', pI.rv.Ees, 0.17, 0.005); q('PE ischemia: CO', pI.hemo.CO, 1.6, 0.05);
+q('PE ischemia: MAP', pI.hemo.MAP, 44, 0.5); q('PE ischemia: CO coronary off', pI0.hemo.CO, 3.5, 0.05); q('PE ischemia: septal shift', -pI.hemo.VsptED, 17, 0.5);
+q('PE ischemia: mPAP', pI.hemo.mPAP, 26, 0.5); q('PE ischemia: norepi MAP', pIN.hemo.MAP, 85, 0.5); q('PE ischemia: norepi CO', pIN.hemo.CO, 3.3, 0.05);
+q('PE ischemia: norepi mPAP', pIN.hemo.mPAP, 51, 0.5); q('PE ischemia: norepi RV ischemia resolved', pIN.hemo.ischR, 1, 0.001);
+q('PE ischemia: mPAP lower than in the less severe PE scenario', pe.hemo.mPAP - pI.hemo.mPAP > 5 ? 1 : 0, 1, 0);
+{ const pIF = sim('pIF', iv('fluid', P('peIschemia'))), pIR = sim('pIR', iv('diurese', P('peIschemia'))), pIP = sim('pIP', iv('pvd', P('peIschemia')));
+  q('PE ischemia: RAP before fluid', pI.hemo.RAP, 12, 0.5); q('PE ischemia: fluid RAP', pIF.hemo.RAP, 15, 0.5);
+  q('PE ischemia: fluid raises CO by 0.1 L/min', +pIF.hemo.CO.toFixed(1) - +pI.hemo.CO.toFixed(1), 0.1, 0.001); q('PE ischemia: fluid leaves the RV ischemic', pIF.hemo.ischR, 0.3, 0.05);
+  q('PE ischemia: removing the same volume, MAP', pIR.hemo.MAP, 39, 0.5); q('PE ischemia: removing volume leaves the RV ischemic', pIR.hemo.ischR, 0.3, 0.05);
+  q('PE ischemia: inotrope does not reverse', sim('pII', iv('dobut', P('peIschemia'))).hemo.ischR, 0.3, 0.05);
+  // half of the PVR is fixed, so the standard pulmonary vasodilator (tone x0.7) lowers the PVR parameter by 15%
+  q('PE ischemia: fixed share of PVR', P('peIschemia').pvrFixed, 0.5, 0); q('PE ischemia: pulmonary vasodilator PVR parameter factor', pvrFactor(P('peIschemia'), 0.7), 0.85, 1e-9);
+  q('PE ischemia: PVR before the vasodilator (15.0 WU)', pI.hemo.PVR_WU, 15.0, 0.05); q('PE ischemia: PVR on the vasodilator (12.8 WU)', pIP.hemo.PVR_WU, 12.8, 0.05);
+  q('PE ischemia: one standard dose of the pulmonary vasodilator leaves the RV ischemic', pIP.hemo.ischR, 0.3, 0.05);
+  const full = { ...NORMAL, ...P('peIschemia') }, d225 = sim('pIP225', applyDoses(full, { pvd: 2.25 })), d25 = sim('pIP25', applyDoses(full, { pvd: 2.5 }));
+  q('PE ischemia: still ischemic at 2.25 standard doses of the pulmonary vasodilator', d225.hemo.ischR, 0.3, 0.05); q('PE ischemia: reversed at 2.5 standard doses', d25.hemo.ischR, 1, 0.02);
+  q('PE ischemia: threshold near 12 WU, PVR at 2.25 doses', d225.hemo.PVR_WU, 12.0, 0.05); q('PE ischemia: threshold near 12 WU, PVR at 2.5 doses', d25.hemo.PVR_WU, 11.9, 0.05);
+  // Advanced: "At about 12 WU supply falls below demand", and the untreated patient of the Shock lab
+  const t0 = sim('pIt0', { ...P('peIschemia'), pvr: 0.65 }), t1 = sim('pIt1', { ...P('peIschemia'), pvr: 0.66 });
+  q('Advanced: no RV ischemia at 11.5 WU', t0.hemo.ischR, 1, 0.001); q('Advanced: PVR below the threshold', t0.hemo.PVR_WU, 11.5, 0.05);
+  q('Advanced: RV ischemia at 11.7 WU', t1.hemo.ischR, 0.3, 0.05); q('Advanced: PVR above the threshold', t1.hemo.PVR_WU, 11.7, 0.05);
+  q('Advanced: normal RV Ees parameter', NORMAL.rvEes, 0.45, 0);
+  // README: the scenario as first set, at 11.7 WU, left shock when 150 mL of stressed volume was removed
+  q('README: MAP at 11.7 WU', t1.hemo.MAP, 49, 0.5); q('README: MAP at 11.7 WU after removing 150 mL', sim('pIt1R', iv('diurese', { ...P('peIschemia'), pvr: 0.66 })).hemo.MAP, 74, 0.5);
+  // a standard pulmonary vasodilator on a patient without a fixed share is unchanged (PVR x0.7)
+  q('pulmonary vasodilator without a fixed share', pvrFactor(NORMAL, 0.7), 0.7, 1e-9); q('pulmonary vasodilator, slider text', doseSummary(DOSES.find((x) => x.id === 'pvd'), 1, full) === 'PVR ×0.85 · PA compliance ×1.20' && doseSummary(DOSES.find((x) => x.id === 'pvd'), 1, NORMAL) === 'PVR ×0.70 · PA compliance ×1.20' ? 1 : 0, 1, 0); }
 const as = sim('as', P('asSevere')), asI = sim('asI', iv('dobut', P('asSevere')));
 q('AS: mean gradient', as.hemo.avMeanGrad, 55, 0.6); q('AS: peak gradient', as.hemo.avPeakGrad, 81, 0.6); q('AS: CO', as.hemo.CO, 5.3, 0.06);
 q('AS: LVEDP', as.lv.EDP, 18, 0.5); q('AS: LAP', as.hemo.LAP, 12, 0.5); q('AS: τ', as.lv.tau * 1000, 53, 0.6);
@@ -169,7 +188,6 @@ const tr = sim('tr', P('trSevere')), trR = sim('trR', iv('diurese', P('trSevere'
 q('TR: RV RF %', tr.rv.RF * 100, 43, 0.6); q('TR: regurgitant volume', tr.rv.RVol, 56, 0.6); q('TR: RAP', tr.hemo.RAP, 11.9, 0.06);
 q('TR: RA peak', Math.max(...tr.rec.Pra), 17, 0.6); q('TR: RV EDV', tr.rv.EDV, 223, 0.6); q('TR: septal shift', -tr.hemo.VsptED, 12, 0.6);
 q('TR: diuresis RAP', trR.hemo.RAP, 10.0, 0.06); q('TR: CO', tr.hemo.CO, 5.1, 0.06); q('TR: diuresis CO', trR.hemo.CO, 5.0, 0.06);
-q('Index tour: PE ischemia norepi CO', pIN.hemo.CO, 3.5, 0.06); q('Index tour: PE ischemia CO', pI.hemo.CO, 1.9, 0.06);
 
 // Interfaces page and Shock lab cases
 const shock = (id, plan, minutes, step = 1) => { const pt = createPatient(id); plan(pt); for (let t = 0; t < minutes; t += step) advance(pt, step); return pt; };

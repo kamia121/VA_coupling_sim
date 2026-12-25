@@ -17,7 +17,8 @@
 <main>
 <article class="prose">
   <h1>Advanced physiology</h1>
-  <p class="lede">Seven mechanisms extend the eight-compartment model of the Concepts page, and four valve lesions can be added to it. Each mechanism is on by default and can be switched off in the Physiology panel of the simulator. Each figure below draws the same heart with the mechanism on (green) and off (gray), and the table beneath it gives the values from the model.</p>
+  <p class="lede">The response of a ventricle to disease and to treatment depends on more than its contractility, its filling and the load of its arteries. The pericardium limits the total volume of the heart, and the two ventricles share a septum, so the filling of one ventricle changes the filling of the other. The valve plane between the atria and the ventricles moves with each beat and shapes the atrial pressure waves. Relaxation takes time, and contractility changes with heart rate. The baroreflex adjusts heart rate and vascular tone, and the coronary arteries must perfuse the muscle that generates the pressure.</p>
+  <p>These seven mechanisms extend the eight-compartment model, and four valve lesions can be added to it. Each mechanism is on by default and can be switched off in the Physiology panel of the simulator. Each figure below draws the same heart with the mechanism on (green) and off (gray), and the table beneath it gives the values from the model.</p>
 
   <section class="mech-sec">
   <h2 id="pericardium">Pericardium</h2>
@@ -100,11 +101,11 @@
   <section class="mech-sec">
   <h2 id="coronary">Coronary perfusion</h2>
   <p>Each ventricle has a coronary supply index, the time-averaged perfusion pressure multiplied by a coronary flow reserve of 5, and a demand index proportional to oxygen consumption per minute, (0.6·PVA/PVA₀ + 0.4) × HR/70, from the linear relation between pressure–volume area and myocardial oxygen consumption <cite data-ref="suga1979"></cite>. The LV is perfused while it is relaxed, by aortic pressure minus LV pressure; the RV is perfused through the whole cycle, by aortic pressure minus RV pressure. Demand is divided by the relative muscle mass, so a hypertrophied ventricle carries a proportionally larger vascular bed. When demand exceeds supply, Ees falls until the two match.</p>
-  <p>In the normal heart, supply exceeds demand fivefold. In acute PE at 7.7 WU the RV supply is 1.5 times its demand. At about 12 WU supply falls below demand; the ischemic RV loses contractility, which lowers aortic pressure and RV perfusion further, and RV Ees falls from 0.45 to 0.17 mmHg/mL, with a cardiac output of 1.9 L/min against 3.8 L/min with the mechanism switched off. In dogs with pulmonary artery constriction, RV failure coincided with exhausted right coronary reserve and biochemical ischemia of the RV free wall, and raising aortic pressure with phenylephrine reversed both <cite data-ref="vlahakes1981"></cite>. In the simulator, norepinephrine reverses the ischemia in the same way, and the arterial vasodilator applied to the acute PE scenario lowers MAP to 48 mmHg and precipitates it.</p>
+  <p>In the normal heart, supply exceeds demand fivefold. In acute PE at 7.7 WU the RV supply is 1.5 times its demand. At about 12 WU supply falls below demand; the ischemic RV loses contractility, which lowers aortic pressure and RV perfusion further. In the scenario at 15 WU, RV Ees falls from the normal 0.45 to 0.17 mmHg/mL, with a cardiac output of 1.6 L/min against 3.5 L/min with the mechanism switched off. In dogs with pulmonary artery constriction, RV failure coincided with exhausted right coronary reserve and biochemical ischemia of the RV free wall, and raising aortic pressure with phenylephrine reversed both <cite data-ref="vlahakes1981"></cite>. In the simulator, norepinephrine reverses the ischemia by raising aortic pressure. In the less severe acute PE scenario at 7.7 WU, the arterial vasodilator lowers MAP to 48 mmHg and precipitates RV ischemia.</p>
   <figure class="monitor fig">
     <svg id="mf-coronary"></svg>
     <div class="legend" id="ml-coronary"></div>
-    <figcaption>Acute PE at about 12 WU. RV loop with coronary perfusion on (ischemic) and off.</figcaption>
+    <figcaption>Acute PE at about 15 WU. RV loop with coronary perfusion on (ischemic) and off.</figcaption>
   </figure>
   <div class="table-wrap" id="mt-coronary"></div>
   <p class="try"><a href="simulator.html#preset=peIschemia&amp;side=rv">Open in the simulator</a> and give norepinephrine; then load acute PE and give the arterial vasodilator.</p>

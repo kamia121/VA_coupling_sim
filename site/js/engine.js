@@ -41,6 +41,7 @@ export const NORMAL = Object.freeze({
   rTv: 0.004,         // tricuspid inflow resistance
   // Pulmonary circulation
   pvr: 0.8 * WU,      // pulmonary vascular resistance, mmHg·s/mL (clinical PVR ≈ 1 WU once Zc is included)
+  pvrFixed: 0,        // share of pvr that is fixed obstruction; the treatment code scales only the rest (see pvrFactor in presets.js)
   cPa: 3.4,           // pulmonary arterial compliance, mL/mmHg
   zcPa: 0.012,        // pulmonary characteristic impedance
   cPv: 13,            // pulmonary venous compliance, mL/mmHg
@@ -478,7 +479,7 @@ function updateSlow(sl, acc, p, q) {
   const mL = p.lvMass, mR = p.rvMass;
   const dL = (0.6 * acc.pvaL / p.pvaL0 / mL + 0.4) * q.hr / hr0, sL = p.cfr * acc.corL / p.corL0;
   const dR = (0.6 * acc.pvaR / p.pvaR0 / mR + 0.4) * q.hr / hr0, sR = p.cfr * acc.corR / p.corR0;
-  sl.supplyL = sL / dL; sl.supplyR = sR / dR;
+  sl.supplyL = sL / dL; sl.supplyR = sR / dR; sl.demandL = dL; sl.demandR = dR;
   // Ees falls in proportion to the square root of the supply deficit; the square root damps the
   // spiral in which depressed contraction lowers perfusion pressure further
   const tL = p.coronary ? Math.max(0.3, Math.min(1, sl.ischL * Math.sqrt(sL / dL))) : 1;
@@ -679,6 +680,8 @@ export function simulate(params, opt = {}) {
     Pmsf, Pmcf: filling(q), vrGrad: Pmsf - RAP, Rvr: (Pmsf - RAP) / (coLmin * 1000 / 60),
     ischL: sl.ischL, ischR: sl.ischR,
     supplyL: sl.supplyL, supplyR: sl.supplyR,
+    // oxygen demand of each ventricle relative to the normal resting ventricle (supply = supply ratio × demand)
+    demandL: sl.demandL, demandR: sl.demandR,
   };
   hemo.RC = hemo.PVR_WU * WU * hemo.PAC;       // pulmonary RC time, s
   hemo.atrialFill = aFill / lv.SV;              // share of LV filling during atrial systole

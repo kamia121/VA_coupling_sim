@@ -48,13 +48,16 @@ export function oxygen(co, o = {}) {
 // Lactate over dt minutes. Production rises as whole-body extraction climbs past 0.33 (regional
 // dysoxia precedes the global critical point), steeply with an O2 deficit, and with β2 stimulation
 // (epinephrine); clearance falls with low flow and with hepatic congestion (high CVP).
-export function lactateStep(lac, dt, { deficit, er = 0, co, cvp, beta2 = 0, extra = 0 }, o = {}) {
+// The equation is linear in lactate, so the lactate is the sum of the parts that each production
+// term makes and that the same clearance removes. With part 'beta2' the step follows the part
+// produced through β2 stimulation alone.
+export function lactateStep(lac, dt, { deficit, er = 0, co, cvp, beta2 = 0, extra = 0, part = null }, o = {}) {
   const k = { ...O2, ...o };
   const kcl0 = Math.LN2 / k.lacHalf;
   const flow = Math.min(1.2, Math.sqrt(co / k.coRef));
   const congest = 1 / (1 + Math.max(0, cvp - 12) / 8);
   const kcl = kcl0 * flow * congest;
-  const prod = kcl0 * k.lacRef * (1 + 3 * Math.max(0, er - 0.33) / 0.15 + 40 * deficit + 2.5 * beta2 + extra);
+  const prod = kcl0 * k.lacRef * (part === 'beta2' ? 2.5 * beta2 : 1 + 3 * Math.max(0, er - 0.33) / 0.15 + 40 * deficit + 2.5 * beta2 + extra);
   // exact solution of dL/dt = prod − kcl·L over the step
   const ss = prod / kcl;
   return ss + (lac - ss) * Math.exp(-kcl * dt);
