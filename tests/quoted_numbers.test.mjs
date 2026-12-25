@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Every number the prose quotes from the model, recomputed. If the model changes, this test names the
 // sentence that has to change with it. Run with: node tests/quoted_numbers.test.mjs
 import { simulate, NORMAL, cardiacPhases } from '../site/js/engine.js';
@@ -34,7 +35,8 @@ q('Concepts: model Pes / SBP', n.lv.Pes / n.hemo.SBP, 0.89, 0.005);
 { const { rec, dt } = n, Pa = rec.Pao, Qa = rec.Qao, N = Pa.length;
   const mean = Pa.reduce((a, b) => a + b, 0) / N, hi = Math.max(...Pa), lo = Math.min(...Pa);
   const open = Qa.findIndex((x) => x > 1), shut = N - 1 - [...Qa].reverse().findIndex((x) => x > 1);
-  q('Concepts: systemic arterial compliance, mL/mmHg', NORMAL.cSys, 2.1, 1e-9);
+  q('Concepts: systemic arterial compliance, mL/mmHg', NORMAL.cSys, 2.1, 1e-9); q('Concepts: Laskey 1990, 1.59 × 10⁻³ cm⁵/dyn in mL/mmHg', 1.59e-3 * 1333.22, 2.12, 0.005);
+  q('Concepts: heart rate of the normal model, /min', n.eff.hr, 70, 0.5); q('Concepts: Razminia formula at 70/min, % of the pulse pressure', 100 * (0.33 + 70 * 0.0012), 41, 0.5); q('Concepts: Hébert 1995, notch minus mean, mmHg', 109.0 - 99.6, 9, 0.5);
   q('Concepts: aortic characteristic impedance, mmHg·s/mL', NORMAL.zcAo, 0.06, 1e-9);
   q('Concepts: aortic characteristic impedance, dyn·s·cm⁻⁵', NORMAL.zcAo * 1333.22, 80, 0.5);
   q('Concepts: MAP above diastolic pressure, % of the pulse pressure', 100 * (mean - lo) / (hi - lo), 44, 0.5);
@@ -96,9 +98,9 @@ q('Vasoplegia: norepi MAP', vasN.hemo.MAP, 74, 0.6); q('Vasoplegia: norepi SV be
 q('Vasoplegia: norepi HR', vasN.eff.hr, 107, 0.6); q('Advanced: vasoplegia reflex fraction of range', vas.eff.reflex, 0.81, 0.006);
 q('Advanced: vasoplegia vasodilator MAP drop', vas.hemo.MAP - sim('vasD', iv('dilate', P('vasoplegia'))).hemo.MAP, 10, 0.6);
 const sep = sim('sep', P('septicCM')), sepN = sim('sepN', iv('norepi', P('septicCM'))), sepI = sim('sepI', iv('dobut', P('septicCM')));
-q('Septic CM: MAP', sep.hemo.MAP, 69, 0.6); q('Septic CM: CO', sep.hemo.CO, 6.6, 0.06); q('Septic CM: Ea/Ees', sep.lv.EaEes, 1.39, 0.006);
-q('Septic CM: norepi MAP', sepN.hemo.MAP, 78, 0.6); q('Septic CM: norepi CO', sepN.hemo.CO, 5.9, 0.06);
-q('Septic CM: inotrope CO', sepI.hemo.CO, 8.0, 0.06); q('Septic CM: inotrope Ea/Ees', sepI.lv.EaEes, 0.94, 0.006);
+q('Septic CM: MAP', sep.hemo.MAP, 69, 0.6); q('Septic CM: CO', sep.hemo.CO, 6.6, 0.06); q('Septic CM: Ea/Ees', sep.lv.EaEes, 1.35, 0.005);
+q('Septic CM: norepi MAP', sepN.hemo.MAP, 78, 0.6); q('Septic CM: norepi CO', sepN.hemo.CO, 5.8, 0.05);
+q('Septic CM: inotrope CO', sepI.hemo.CO, 7.9, 0.05); q('Septic CM: inotrope Ea/Ees', sepI.lv.EaEes, 0.92, 0.005);
 const ha = sim('ha', P('highAfterload'));
 q('Afterload: SV fall normal %', -pct(n.lv.SV, ha.lv.SV), 14, 0.6);
 { const p = P('hfref'), r = simulate({ ...p, svr: p.svr * 1.7 / NORMAL.svr, cSys: 0.8 * (p.cSys ?? NORMAL.cSys) / NORMAL.cSys });
@@ -195,11 +197,27 @@ q('MR: LAP', mr.hemo.LAP, 14, 0.5); q('MR: v wave peak', Math.max(...mr.rec.Pla)
 q('MR: vasodilator forward SV', mrD.lv.fwdSV, 65, 0.6); q('MR: vasodilator CO before', mr.hemo.CO, 4.6, 0.06); q('MR: vasodilator CO', mrD.hemo.CO, 5.5, 0.06);
 q('MR: vasodilator RF %', mrD.lv.RF * 100, 48, 0.6); q('MR: MAP', mr.hemo.MAP, 85, 0.6); q('MR: vasodilator MAP', mrD.hemo.MAP, 78, 0.6);
 const ar = sim('ar', P('arChronic')), ar90 = sim('ar90', { ...P('arChronic'), hr: 90 });
-q('AR: RF %', ar.lv.RF * 100, 52, 0.6); q('AR: total SV', ar.lv.SV, 158, 0.6); q('AR: forward SV', ar.lv.fwdSV, 76, 0.6);
+q('AR: RF %', ar.lv.RF * 100, 51, 0.5); q('AR: total SV', ar.lv.SV, 151, 0.5); q('AR: forward SV', ar.lv.fwdSV, 75, 0.5);
 // zoghbi2017 severity: regurgitant volume 60 mL or more and fraction 50% or more
 q('AR: severe by both cutoffs', ar.lv.SV - ar.lv.fwdSV >= 60 && ar.lv.RF >= 0.5 ? 1 : 0, 1, 0);
-q('AR: SBP', ar.hemo.SBP, 146, 0.6); q('AR: DBP', ar.hemo.DBP, 53, 0.6); q('AR: Ea/Ees', ar.lv.EaEes, 0.35, 0.006);
-q('AR: 90/min RF %', ar90.lv.RF * 100, 49, 0.6); q('AR: LVEDP', ar.lv.EDP, 19, 0.5); q('AR: 90/min LVEDP', ar90.lv.EDP, 15, 0.5); q('AR: 90/min DBP', ar90.hemo.DBP, 62, 0.6);
+q('AR: SBP', ar.hemo.SBP, 148, 0.5); q('AR: DBP', ar.hemo.DBP, 47, 0.5); q('AR: Ea/Ees', ar.lv.EaEes, 0.36, 0.005);
+q('AR: 90/min RF %', ar90.lv.RF * 100, 48, 0.5); q('AR: LVEDP', ar.lv.EDP, 17, 0.5); q('AR: 90/min LVEDP', ar90.lv.EDP, 14, 0.5); q('AR: 90/min DBP', ar90.hemo.DBP, 56, 0.5);
+// README, arterial refit: aortic regurgitation at the normal compliance, the scenarios that end away from their fitting targets, and the hypertensive scenarios
+{ const T = JSON.parse(readFileSync(new URL('../tools/arterial_targets.json', import.meta.url), 'utf8'));
+  const ar21 = sim('ar21', { ...P('arChronic'), svr: NORMAL.svr, cSys: NORMAL.cSys, zcAo: NORMAL.zcAo, vStressed: 870 });
+  q('README: AR at a compliance of 2.1, SBP', ar21.hemo.SBP, 146, 0.5); q('README: AR at a compliance of 2.1, DBP', ar21.hemo.DBP, 53, 0.5); q('README: AR at a compliance of 2.1, MAP', ar21.hemo.MAP, 96.9, 0.05);
+  q('README: AR before the refit, SBP', T['preset:arChronic'].sbp, 136, 0.5); q('README: AR before the refit, DBP', T['preset:arChronic'].dbp, 40, 0.5);
+  q('README: AR compliance', P('arChronic').cSys, 1.8, 1e-9); q('README: AR MAP', ar.hemo.MAP, 95.1, 0.05); q('README: AR cardiac output against its target', ar.hemo.CO - T['preset:arChronic'].co, 0, 0.01);
+  q('README: Laskey 1990 control SD in mL/mmHg', 0.50e-3 * 1333.22, 0.67, 0.005); q('README: Laskey 1990 control mean by diastolic decay in mL/mmHg', 1.15e-3 * 1333.22, 1.53, 0.005);
+  q('README: zcAo × cSys of the normal patient, s', NORMAL.zcAo * NORMAL.cSys, 0.126, 1e-9); q('README: AR zcAo × cSys, s', P('arChronic').zcAo * P('arChronic').cSys, 0.126, 1e-9);
+  q('README: afterload CO before the refit', T['preset:highAfterload'].co, 3.96, 0.005); q('README: afterload CO', ha.hemo.CO, 4.03, 0.005);
+  const hn = sim('hfpefNormo', P('hfpefNormo'));
+  q('README: normotensive HFpEF MAP before the refit', T['preset:hfpefNormo'].map, 94.4, 0.05); q('README: normotensive HFpEF MAP', hn.hemo.MAP, 95.1, 0.05);
+  q('README: visible Ees, normal', NORMAL.lvEes, 2.2, 1e-9); q('README: visible Ees, hypertensive HFpEF', P('hfpef').lvEes, 4.2, 1e-9); q('README: visible Ees, normotensive HFpEF', P('hfpefNormo').lvEes, 2.9, 1e-9); q('README: Ees of the septic scenario', P('septicCM').lvEes, 0.75, 1e-9);
+  const hy = ['hfpef', 'cpcph', 'hfpefTachy'].map((id) => sim('hy' + id, P(id)).hemo), hy0 = ['hfpef', 'cpcph', 'hfpefTachy'].map((id) => T['preset:' + id]);
+  q('README: hypertensive scenarios, lowest MAP', Math.min(...hy.map((h) => h.MAP)), 137, 0.5); q('README: hypertensive scenarios, highest MAP', Math.max(...hy.map((h) => h.MAP)), 151, 0.5);
+  q('README: hypertensive scenarios, lowest DBP', Math.min(...hy.map((h) => h.DBP)), 106, 0.5); q('README: hypertensive scenarios, highest DBP', Math.max(...hy.map((h) => h.DBP)), 122, 0.5);
+  q('README: hypertensive scenarios before the refit, lowest DBP', Math.min(...hy0.map((h) => h.dbp)), 96, 0.5); q('README: hypertensive scenarios before the refit, highest DBP', Math.max(...hy0.map((h) => h.dbp)), 115, 0.5); }
 const tr = sim('tr', P('trSevere')), trR = sim('trR', iv('diurese', P('trSevere')));
 q('TR: RV RF %', tr.rv.RF * 100, 43, 0.6); q('TR: regurgitant volume', tr.rv.RVol, 56, 0.6); q('TR: RAP', tr.hemo.RAP, 12.0, 0.06);
 q('TR: RA peak', Math.max(...tr.rec.Pra), 18, 0.6); q('TR: RV EDV', tr.rv.EDV, 224, 0.6); q('TR: septal shift', -tr.hemo.VsptED, 12, 0.6);
@@ -218,7 +236,7 @@ q('Interfaces: DO2 at 3 L/min', o3.do2, 476, 0.6); q('Interfaces: ScvO2 at 3 L/m
 const vp = createPatient('vasoplegia').out;
 q('Interfaces/Shock: vasoplegia MAP', vp.map, 64, 0.6); q('Interfaces/Shock: vasoplegia CO', vp.co, 9.4, 0.06); q('Interfaces: vasoplegia ScvO2', vp.svo2 * 100, 79, 0.6);
 const G = guyton();
-q('Interfaces: normal Pmsf', G.pts[1].pmsf, 9.2, 0.06); q('Interfaces: normal RAP', G.pts[1].rap, 4.0, 0.06); q('Interfaces: Rvr mmHg·s/L', G.pts[1].rvr * 1000, 56, 0.5);
+q('Interfaces: normal Pmsf', G.pts[1].pmsf, 9.2, 0.06); q('Interfaces: normal RAP', G.pts[1].rap, 4.0, 0.06); q('Interfaces: Rvr mmHg·s/L', G.pts[1].rvr * 1000, 56, 0.5); q('README: normal Rvr, mmHg·min/L', G.pts[1].rvr * 1000 / 60, 0.94, 0.005);
 q('Interfaces: +300 Pmsf', G.pts[2].pmsf, 13.5, 0.06); q('Interfaces: +300 RAP', G.pts[2].rap, 7.9, 0.06); q('Interfaces: +300 CO', G.pts[2].co, 5.9, 0.06);
 q('Interfaces: −200 Pmsf', G.pts[0].pmsf, 6.7, 0.06); q('Interfaces: −200 RAP', G.pts[0].rap, 2.1, 0.06); q('Interfaces: −200 CO', G.pts[0].co, 4.9, 0.06);
 q('Interfaces: failing heart Pmsf', G.fail.pmsf, 5.6, 0.06); q('Interfaces: failing heart CO', G.fail.co, 2.8, 0.06); q('Interfaces: failing heart RAP', G.fail.rap, 3.0, 0.06);

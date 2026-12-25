@@ -12,7 +12,8 @@
 // (for example '{"preset:hfpef":{"cSys":1.2,"zcAo":0.1}}') for trying arterial values before they are written
 // into the source.
 //
-// Definitions: the 18 scenarios (presets.js), the Shock lab's two own patients, the five diastolic grades and
+// Definitions: the 18 scenarios (presets.js), the Shock lab's two own patients and its septic patient with a
+// depressed LV (whose Ees differs from the scenario's), the five diastolic grades and
 // the two pericardial cases with their own filling. Patients built from these (ICU diastology, ward round,
 // PA catheter, pressure labs) are not fitted separately.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -33,7 +34,7 @@ const viaShock = (id) => (over) => {
 };
 export const DEFS = [
   ...PRESETS.map((p) => ({ key: `preset:${p.id}`, params: p.params, run: (over) => simulate({ ...p.params, ...over }) })),
-  ...['cardiogenic', 'lvoto'].map((id) => ({ key: `shock:${id}`, params: SHOCK_BY[id].params, run: viaShock(id) })),
+  ...['cardiogenic', 'lvoto', 'septicCM'].map((id) => ({ key: `shock:${id}`, params: SHOCK_BY[id].params, run: viaShock(id) })),
   ...GRADES.map((g) => ({ key: `grade:${g.key}`, params: g.params, run: (over) => solveCond({ ...g.params, ...over }, {}).r })),
   ...['constriction', 'restriction'].map((id) => ({ key: `pericard:${id}`, params: CASES[id].params, run: (over) => simulate({ ...CASES[id].params, ...over }) })),
 ];
