@@ -72,8 +72,17 @@ export const NORMAL = Object.freeze({
   // is constant; the atrial capacity it withdraws raises atrial pressure above pulmonary venous pressure and
   // reverses venous inflow between the systolic and diastolic waves. With baseTrack the plane stays down until the
   // ventricle fills and returns with early filling, when e′ is recorded, so venous inflow falls to a minimum at
-  // mitral valve opening without reversing (Appleton 1997).
+  // mitral valve opening without reversing (Appleton 1997). The position of the plane is then a function of
+  // ventricular volume, measured from the volume at the QRS of a regular rhythm (see REF_TAU for an irregular one).
   baseTrack: 0,
+  // pcdAtrial (opt-in, 0 to 1; undefined = off): the share of the change in ventricular volume since the QRS that
+  // the pericardium over the atria follows. A single pericardial pressure set by total heart volume is the
+  // tamponade case, in which fluid carries every change of ventricular volume to the atria: pericardial pressure
+  // then falls as the ventricles eject and rises as they fill, so venous return is systolic. Without an effusion
+  // the pericardium over an atrium follows that atrium and does not slacken as the ventricles eject (Goto 1990).
+  // In a regular rhythm the two pressures are equal at the QRS, so all four chambers share the restraint at
+  // end-diastole. In an irregular sequence the reference volume follows the volume at the QRS over several beats
+  // (REF_TAU), as does the reference of the AV plane with baseTrack.
   cBulge: 6,          // mL of leaflet displacement into the atrium while the valve is closed
   cP: 1,              // mmHg gradient that half-saturates the bulge
   cFade: 30,          // mL ejected over which the bulge gives way to the AV-plane descent
@@ -245,6 +254,10 @@ function solveSeptum(Vlv, Vrv, e, p, x0, lvEes = p.lvEes, rvEes = p.rvEes) {
 
 // state = [Vlv, Vsa, Vsv, Vrv, Vpa, Vpv, Vra, Vla, Qmv]; arterial and venous compartments hold
 // stressed volume; ventricles and atria hold total volume (their V0 is unstressed).
+// Time constant (s) with which the reference ventricular volumes follow the volume at the QRS from beat to
+// beat in an irregular sequence: about four beats at 130/min.
+const REF_TAU = 2;
+
 // `ctx.spt` carries the last septal volume as the Newton starting point. `ctx.w` is the share of e
 // that is still the previous beat's relaxation tail; that share keeps the previous beat's Ees
 // (ctx.lvEesP, which differs when the force-frequency relation sees a new RR) and its AV-plane
@@ -258,6 +271,23 @@ function pressures(s, e, ea, p, ctx) {
   // pleural pressure (opt-in) surrounds the heart and the pulmonary vessels but not the systemic ones: the
   // mean offset p.ppl plus the breath ctx.pplT, which changes within the beat
   const ppl = (p.ppl || 0) + (ctx.pplT || 0), Pth = Ppcd + ppl;
+  // Reference ventricular volumes for the atrial pericardium and, with baseTrack, for the AV plane. In a regular
+  // rhythm they are the volumes at the QRS. In an irregular sequence run beat by beat the volume at the QRS
+  // differs from beat to beat, so the references approach it from their values at the end of the beat before
+  // with the time constant REF_TAU (ctx.tb is the time since the QRS): they are continuous across the QRS and
+  // stay near the end-diastolic volume averaged over the last few beats.
+  let slowL = ctx.vL0, slowR = ctx.vR0;
+  if (ctx.refL0 != null && (ctx.refL0 !== slowL || ctx.refR0 !== slowR)) {
+    const k = Math.exp(-(ctx.tb || 0) / REF_TAU);
+    slowL += k * (ctx.refL0 - slowL); slowR += k * (ctx.refR0 - slowR);
+  }
+  // PthA surrounds the atria. With pcdAtrial it is the pericardial pressure of a heart in which the ventricles
+  // have moved from their reference volume by that share of their actual change.
+  let PthA = Pth;
+  if (p.pericardium && p.pcdAtrial !== undefined && slowL != null) {
+    const ref = slowL + slowR;
+    PthA = pericardialP(s[6] + s[7] + ref - p.pcdAtrial * (ref - s[0] - s[3]) + p.pcdFluid, p) + ppl;
+  }
   const Plv = wallP(s[0] - Vspt, e, lvEes, p.lvV0, p.lvA, p.lvBeta) + Pth;
   const Prv = wallP(s[3] + Vspt, e, rvEes, p.rvV0, p.rvA, p.rvBeta) + Pth;
   const Psa = s[1] / p.cSys, Psv = s[2] / p.cSv;
@@ -273,11 +303,14 @@ function pressures(s, e, ea, p, ctx) {
     // baseTrack it follows ventricular volume alone and returns as the ventricle fills).
     // The descent (and the fade of the bulge below) is measured from the ventricular volume at the QRS;
     // the tail share w of e keeps the previous beat's volume, so neither restarts at the QRS.
+    // With baseTrack the position of the AV plane is a function of ventricular volume and not of the time since
+    // the QRS, so the descent is measured from the slow reference: a ventricle that starts a beat underfilled
+    // starts it with the AV plane short of its end-diastolic position.
     const eB = p.baseTrack ? 1 : Math.pow(e, p.baseExp);
     const refR = ctx.vR0 + w * (ctx.vR0p - ctx.vR0), refL = ctx.vL0 + w * (ctx.vL0p - ctx.vL0);
-    VraE -= p.baseAlpha * eB * (refR - s[3]);
-    VlaE -= p.baseAlpha * eB * (refL - s[0]);
-    const gR = Prv - (Era * (VraE - p.raV0) + Pth), gL = Plv - (Ela * (VlaE - p.laV0) + Pth);
+    VraE -= p.baseAlpha * eB * ((p.baseTrack ? slowR : refR) - s[3]);
+    VlaE -= p.baseAlpha * eB * ((p.baseTrack ? slowL : refL) - s[0]);
+    const gR = Prv - (Era * (VraE - p.raV0) + PthA), gL = Plv - (Ela * (VlaE - p.laV0) + PthA);
     // the bulge starts with ventricular contraction and gives way to the AV-plane descent once the
     // ventricle has ejected cFade mL, so the c wave is followed by the x descent
     const fE = Math.min(1, e / 0.05);
@@ -285,14 +318,14 @@ function pressures(s, e, ea, p, ctx) {
     if (gR > 0) VraE += fR * p.cBulge * gR / (gR + p.cP);
     if (gL > 0) VlaE += fL * p.cBulge * gL / (gL + p.cP);
   }
-  const Pra = Era * (VraE - p.raV0) + Pth;
+  const Pra = Era * (VraE - p.raV0) + PthA;
   let Pla, Rint = 0;
   if (p.laPiso > 0 || p.laKej > 0) {
     const st = VlaE - p.laV0, x = (p.laEmax - p.laEmin) * st;
     const act = ea * (p.laPiso > 0 && x > 0 ? p.laPiso * Math.tanh(x / p.laPiso) : x);
-    Pla = p.laEmin * st + act + Pth;
+    Pla = p.laEmin * st + act + PthA;
     if (p.laKej > 0 && act > 0) Rint = p.laKej * act;
-  } else Pla = Ela * (VlaE - p.laV0) + Pth;
+  } else Pla = Ela * (VlaE - p.laV0) + PthA;
   const Qao = valveFlow(Plv - Psa, p.zcAo, seriesArea(p.avArea, lvotArea(s[0], e, p)));   // aortic valve + Zc (+ stenotic or dynamic LVOT orifice)
   const Qar = leak(Psa - Plv, p.arEroa);                 // aortic regurgitation
   // Mitral inflow (+ Bernoulli orifice when mvArea > 0). With inertance the flow is the state s[8] and its
@@ -366,10 +399,14 @@ function simulateBeat(s0, p, act, T, dt, record, ctx) {
   ctx.vL0p = ctx.vL0 ?? s[0]; ctx.vR0p = ctx.vR0 ?? s[3];
   ctx.lvEesP = ctx.lvEes ?? p.lvEes; ctx.rvEesP = ctx.rvEes ?? p.rvEes;
   ctx.vL0 = s[0]; ctx.vR0 = s[3]; ctx.lvEes = p.lvEes; ctx.rvEes = p.rvEes;
+  // slow reference volumes at this QRS (see pressures); without a carried value they are this beat's own
+  ctx.refL0 = ctx.refL ?? s[0]; ctx.refR0 = ctx.refR ?? s[3];
+  { const k = Math.exp(-n * dt / REF_TAU); ctx.refL = s[0] + k * (ctx.refL0 - s[0]); ctx.refR = s[3] + k * (ctx.refR0 - s[3]); }
   let prev = null;
   // ctx.pplFn(t) is the pleural pressure from the breath at absolute time t (s); ctx.t0 is the time of this
   // beat's QRS. It is set before every evaluation, so the breath varies within the beat as well as between beats.
-  const breath = (tt) => { if (ctx.pplFn) ctx.pplT = ctx.pplFn(ctx.t0 + tt); if (ctx.palvFn) ctx.palvT = ctx.palvFn(ctx.t0 + tt); };
+  // ctx.tb is the time since the QRS, for the atrial pericardial reference.
+  const breath = (tt) => { ctx.tb = tt; if (ctx.pplFn) ctx.pplT = ctx.pplFn(ctx.t0 + tt); if (ctx.palvFn) ctx.palvT = ctx.palvFn(ctx.t0 + tt); };
   for (let i = 0; i < n; i++) {
     const t = i * dt;
     const e0 = act.e(t), a0 = act.a(t);
@@ -561,7 +598,7 @@ export function simulate(params, opt = {}) {
   // at the QRS and its Ees stay with that tail in the first beat; see pressures(). The length is the one
   // integrated (a whole number of steps), so the tail picks up exactly where that beat left it.
   const pv = opt.prev, prevT = opt.prevT ?? (pv ? pv.rec.t.length * pv.dt : undefined);
-  const ctx = { spt: p.sptV0, w: 0, pplFn: null, pplT: 0, palvFn: null, palvT: 0, t0: opt.t0 ?? 0, vL0: pv?.state[0] ?? null, vR0: pv?.state[3] ?? null,
+  const ctx = { spt: p.sptV0, w: 0, pplFn: null, pplT: 0, palvFn: null, palvT: 0, t0: opt.t0 ?? 0, vL0: pv?.state[0] ?? null, vR0: pv?.state[3] ?? null, refL: null, refR: null,
     lvEes: pv?.eff.lvEes ?? null, rvEes: pv?.eff.rvEes ?? null };
   let beats = 0, converged = false, dtc = Math.max(dt, 0.001), retries = 0;
   if (!s.every(Number.isFinite)) s = initialState(q);
@@ -572,6 +609,7 @@ export function simulate(params, opt = {}) {
     const T = 60 / q.hr;
     const act = makeActivation(T, q);
     act.a = makeAtrialActivation(T, q);
+    ctx.refL = ctx.refR = null;   // a regular rhythm: the references are each beat's own volumes at the QRS
     const { s: s1, acc } = simulateBeat(s, q, act, T, dtc, false, ctx);
     if (!s1.every(Number.isFinite)) {
       // the step is too long for this circulation (a very small resistance or a very stiff chamber):
@@ -600,6 +638,9 @@ export function simulate(params, opt = {}) {
   const startState = s.slice();
   dt = Math.min(dt, dtc);
   ctx.pplFn = opt.pplFn ?? null; ctx.palvFn = opt.palvFn ?? null;
+  // only a beat that continues an irregular sequence (opt.prev, no settling beats) carries the slow references
+  const carried = beats === 0 && pv && pv.refL != null;
+  ctx.refL = carried ? pv.refL : null; ctx.refR = carried ? pv.refR : null;
   const { s: endState, rec, acc } = simulateBeat(s, q, act, T, dt, true, ctx);
   const iEs = Math.round(act.tPeak / dt);
   const lv = ventricleMetrics(rec.Vlv, rec.Plv, rec.Pao, iEs, q.lvEes, q.lvV0, q.hr,
@@ -650,7 +691,7 @@ export function simulate(params, opt = {}) {
   const eff = { hr: q.hr, svr: q.svr, vStressed: q.vStressed, lvEes: q.lvEes, rvEes: q.rvEes, reflex: q.reflex, ffr: q.ffrFactor };
   // failed: the circulation has no finite solution with these parameters (the UI keeps the last good one)
   const failed = ![lv.EDV, lv.ESV, lv.Pes, rv.EDV, rv.ESV, hemo.MAP, hemo.LAP, hemo.RAP].every(Number.isFinite) || lv.SV < 1 || rv.SV < 1;
-  return { params: p, eff, T, dt, tEs: act.tPeak, beats, converged, failed, rec, lv, rv, hemo, state: startState, endState, slow: { ...sl }, acc };
+  return { params: p, eff, T, dt, tEs: act.tPeak, beats, converged, failed, rec, lv, rv, hemo, state: startState, endState, slow: { ...sl }, acc, refL: ctx.refL, refR: ctx.refR };
 }
 
 // ESPVR, EDPVR and Ea line of one ventricle as the model's chamber sees them, for plotting.

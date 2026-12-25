@@ -1,5 +1,5 @@
 // Bibliography. Every entry was checked against its PubMed record (PMID, title, authors,
-// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983, reddy1978, vmac2002, mitchell2019 and stevenson1989 on 2026-12-24; the PubMed record of stevenson1989 gives no DOI). Page text cites entries by key.
+// journal, year, pages, DOI) on 2026-09-22 (entries from guarracino2013 onward on 2026-09-23; rola2025 onward also on 2026-09-23; nagueh2016 onward on 2026-09-23; hamzaoui2012 onward on 2026-10-02; garcia1997 onward on 2026-09-24; alam2000 onward on 2026-10-28; nagueh2025, taraldsen2024, pathan2017, rivasgotz2003, cigarroa1989, hoeper1999, melin2026, recek2013, kingma1983, reddy1978, vmac2002, mitchell2019, stevenson1989, goto1990, hoit1993 and spinelli2002 on 2026-12-24; the PubMed record of stevenson1989 gives no DOI). Page text cites entries by key.
 export const REFS = [
  {
   "key": "suga1973",
@@ -2118,6 +2118,39 @@ export const REFS = [
   "volume": "261",
   "pages": "884-8",
   "pmid": "2913385"
+ },
+ {
+  "key": "goto1990",
+  "authors": "Goto Y, LeWinter MM",
+  "title": "Nonuniform regional deformation of the pericardium during the cardiac cycle in dogs",
+  "journal": "Circ Res",
+  "year": 1990,
+  "volume": "67",
+  "pages": "1107-14",
+  "pmid": "2225351",
+  "doi": "10.1161/01.res.67.5.1107"
+ },
+ {
+  "key": "hoit1993",
+  "authors": "Hoit BD, Shao Y, Gabel M, Walsh RA",
+  "title": "Influence of pericardium on left atrial compliance and pulmonary venous flow",
+  "journal": "Am J Physiol",
+  "year": 1993,
+  "volume": "264",
+  "pages": "H1781-7",
+  "pmid": "8322906",
+  "doi": "10.1152/ajpheart.1993.264.6.H1781"
+ },
+ {
+  "key": "spinelli2002",
+  "authors": "Spinelli L, Petretta M, Vicario ML, et al.",
+  "title": "Losartan treatment and left ventricular filling during volume loading in patients with dilated cardiomyopathy",
+  "journal": "Am Heart J",
+  "year": 2002,
+  "volume": "143",
+  "pages": "433-40",
+  "pmid": "11868048",
+  "doi": "10.1067/mhj.2002.119893"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));

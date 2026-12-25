@@ -128,9 +128,9 @@ for (const p of PATIENTS) {
   q('septic cardiomyopathy change in Vp with 1 L, cm/s (rounded values)', r0(c[0].Vp) - r0(c[1000].Vp), 3, 0);
   // restrictive filling, preserved EF
   q('grade III EF, %', g.EF * 100, 55, 0.5);
-  q('grade III estimate from E/Vp', g.pcwpVp, 19.0, 0.05);
-  q('grade III estimate from E/e′', g.pcwpEep, 21.1, 0.05);
-  q('grade III mean LAP', g.LAP, 19.4, 0.05);
+  q('grade III estimate from E/Vp', g.pcwpVp, 19.1, 0.05);
+  q('grade III estimate from E/e′', g.pcwpEep, 21.0, 0.05);
+  q('grade III mean LAP', g.LAP, 19.2, 0.05);
   check('grade III: E/Vp lies within 1 mmHg of mean LA pressure and E/e′ overestimates it by 1–2 mmHg', Math.abs(g.pcwpVp - g.LAP) < 1 && g.pcwpEep - g.LAP > 1 && g.pcwpEep - g.LAP < 2);
   // confounding
   q('vasoplegia fitted τ, ms', v.e.tauMs, 61, 0.5);
