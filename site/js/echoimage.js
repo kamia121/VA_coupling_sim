@@ -4,7 +4,8 @@ import { ecgWave } from './ecgwave.js';
 
 // A shallow S curve keeps the noise floor dark and rolls off the highlights.
 // Pack the warm midtones once, in the native byte order of ImageData.
-const palette = new Uint32Array(256), rgba = new Uint8ClampedArray(palette.buffer);
+export const palette = new Uint32Array(256);
+const rgba = new Uint8ClampedArray(palette.buffer);
 for (let i = 0; i < 256; i++) {
   const t = i / 255, mid = 4 * t * (1 - t), gray = 3 + 251 * t + 26 * mid * (t - 0.5);
   rgba.set([gray + 7 * mid, gray + 2 * mid, gray - 6 * mid, 255], 4 * i);
