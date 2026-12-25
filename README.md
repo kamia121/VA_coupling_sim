@@ -25,6 +25,8 @@ The site is static HTML and JavaScript, so there is no server to maintain. It wo
 | `pericard.html` | Pericardial lab: normal pericardium, effusion, constriction and restriction under a quiet, labored or positive-pressure breath, as tracings and a comparison table; findings the model misses are stated on the page |
 | `references.html` | Full bibliography with PubMed and DOI links |
 
+Each lab page opens with a plain-language paragraph on the clinical problem and what the lab shows. The simulator, the Shock lab, the Echo lab, the PA catheter page, the Pressure lab, the Pericardial lab and the Diastolic lab add a collapsed "Terms used on this page" list that defines the abbreviations and indices of that page, without thresholds or model values.
+
 ## Exporting animations for slides
 
 Every animation has an **Export for slides** menu: the simulator (current view, patient and speed), the annotated PV loop on the Concepts page, each echo screen, and the PA catheter tracing. Frames are rendered from the model one at a time, not screen-recorded, so each export is exactly one cycle and loops without a seam.

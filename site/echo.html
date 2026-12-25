@@ -17,7 +17,14 @@
 <main>
   <div class="prose">
     <h1>Echo lab</h1>
-    <p class="lede">Ventricular–arterial coupling can be estimated at the bedside from a small number of echocardiographic measurements. The screens below are generated from the model beat of the selected patient, so each measurement made at a station can be checked against the catheter value of the same beat.</p>
+    <p class="lede">Ventricular–arterial coupling describes how well the contraction of a ventricle is matched to the load of the arteries it ejects into. Measuring it directly requires a catheter that records ventricular pressure and volume together, so at the bedside it is estimated from a few echocardiographic measurements and a cuff blood pressure. Each station is a simulated ultrasound screen of the selected patient. A measurement made on the screen is compared with the catheter value of the same beat.</p>
+    <details class="info"><summary>Terms used on this page</summary><div class="info-body">
+      <p><b>Ees</b>, the end-systolic elastance, is a measure of the contractility of a ventricle, the strength of its contraction independent of its filling and of the arterial load. <b>Ea</b>, the effective arterial elastance, is a measure of the load the arteries place on ejection. Both are in mmHg/mL. Their ratio is reported as Ea/Ees for the left ventricle (LV) and as Ees/Ea for the right ventricle (RV).</p>
+      <p>The <b>left ventricular outflow tract (LVOT)</b> is the channel below the aortic valve through which the LV ejects. The <b>velocity–time integral (VTI)</b> is the area under the Doppler velocity curve of one beat, in cm. It is the distance a column of blood travels during ejection, and multiplied by the cross-sectional area of the LVOT it gives the stroke volume.</p>
+      <p><b>Tricuspid regurgitation (TR)</b> is the backward flow across the tricuspid valve in systole. The peak velocity of the TR jet estimates the systolic pressure difference between the RV and the right atrium. Adding the right atrial pressure gives the RV systolic pressure, which equals the pulmonary artery systolic pressure (PASP) when there is no obstruction between the RV and the pulmonary artery.</p>
+      <p><b>TAPSE</b>, the tricuspid annular plane systolic excursion, is the distance in mm that the tricuspid annulus moves toward the apex in systole. It is a measure of longitudinal RV contraction, and TAPSE/PASP relates that contraction to the pressure the RV ejects against.</p>
+      <p><b>SV/ESV</b> is stroke volume (SV) divided by end-systolic volume (ESV), the volume left in the ventricle after ejection. It approximates RV Ees/Ea from volumes alone when V₀, the volume intercept of the end-systolic pressure–volume relation, is close to zero.</p>
+    </div></details>
   </div>
   <p class="k cases-k">Patient (all tables and screens follow this selection)</p>
   <div class="seg cases" id="cases" role="group" aria-label="Patient"></div>

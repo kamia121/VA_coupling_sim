@@ -27,9 +27,19 @@
       <span class="clock" aria-live="off">t = <b id="clock">0:00</b> <span class="status">h:min</span></span>
     </div>
   </div>
+  <div class="prose lab-intro">
+    <p>Shock is a state in which the circulation delivers less oxygen than the tissues need, or in which the tissues cannot use the oxygen delivered. A low mean arterial pressure (MAP) is its most familiar sign, although cardiac output and tissue perfusion can be inadequate at a normal MAP. Each patient runs on an accelerated clock while infusions, fluid and blood are given, and a treatment that raises MAP can lower cardiac output or leave lactate unchanged.</p>
+    <details class="info"><summary>Terms used on this page</summary><div class="info-body">
+      <p><b>Mean arterial pressure (MAP)</b> is the average arterial pressure over one heartbeat, and it is the upstream pressure for blood flow through most organs. <b>Cardiac output (CO)</b> is the blood flow from the heart in L/min, and the <b>cardiac index (CI)</b> is that flow per square meter of body surface.</p>
+      <p><b>Central venous pressure (CVP)</b> is the pressure in the great veins at the right atrium. <b>Left atrial pressure (LAP)</b> is the pressure in the left atrium, which is transmitted back to the lungs. A pulmonary artery catheter estimates it as the wedge pressure, the pressure recorded beyond a balloon that occludes a branch of the pulmonary artery.</p>
+      <p><b>ScvO₂</b>, the central venous oxygen saturation, is the oxygen saturation of blood sampled from the superior vena cava through a central venous catheter. It falls when oxygen delivery falls relative to consumption, as the tissues extract a larger share of the oxygen delivered to them. In septic shock it can be normal or high while lactate is raised.</p>
+      <p>A raised <b>lactate</b> is a marker of tissue hypoperfusion, although adrenergic stimulation, from the body's own catecholamines or from an epinephrine infusion, and impaired hepatic clearance can raise it without hypoperfusion.</p>
+      <p><b>Ees</b>, the end-systolic elastance, is a measure of the contractility of a ventricle, the strength of its contraction independent of its filling and of the arterial load. <b>Ea</b>, the effective arterial elastance, is a measure of the load the arteries place on ejection. Both are in mmHg/mL. Their ratio is reported as Ea/Ees for the left ventricle (LV) and as Ees/Ea for the right ventricle (RV).</p>
+      <p>An <b>interface</b> is a junction between two parts of the circulation whose properties must be matched for blood to pass from one to the next. The <a href="interfaces.html">four interfaces</a> are the left ventricle and the arteries, the arterioles and the capillaries, the capillaries and the venules, and the right ventricle and the pulmonary artery. A mismatch at any one of them can limit oxygen delivery.</p>
+    </div></details>
+  </div>
   <div id="scn-text" class="prose preset-text"></div>
-  <p class="status">At 1× one second of real time is one minute of simulated time. The circulation is solved again at every half-second tick, while drug levels, fluid distribution, bleeding and lactate change over minutes. Drug effect sizes are illustrative and are not dosing guidance.</p>
-  <p class="prose">New to these measurements? The <a href="guide.html#map-flow">guided mixed-shock lesson</a> starts with a prediction, then separates the change in MAP from the changes in forward flow and perfusion. The lab calculates some tissue markers from illustrative functions, so use its trends to practice asking questions rather than to predict an individual patient's course.</p>
+  <p class="status">At 1× one second of real time is one minute of simulated time. The circulation is solved again at every half-second tick, while drug levels, fluid distribution, bleeding and lactate change over minutes. Drug effect sizes are illustrative and are not dosing guidance. Some tissue markers are calculated from illustrative functions, so their trends are suited to practice and cannot predict an individual patient's course. The <a href="guide.html#map-flow">guided mixed-shock lesson</a> works through one patient, starting with a prediction and then separating the change in MAP from the changes in forward flow and perfusion.</p>
 
   <div class="shock-bar" id="shock-bar">
     <div class="bar-row">
