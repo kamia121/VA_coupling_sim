@@ -106,11 +106,15 @@ check('AF is solved for every patient', PATIENTS.every((p) => Number.isFinite(S[
   const third = (s) => r0(s.o.MAP) - (r0(s.o.DBP) + (r0(s.o.SBP) - r0(s.o.DBP)) / 3);
   q('septic cardiomyopathy: displayed MAP above diastolic plus a third of the pulse pressure, about 6 mmHg', third(base('septicCM')), 6, 0.5);
   q('septic vasoplegia: displayed MAP above diastolic plus a third of the pulse pressure, about 6 mmHg', third(base('vasoTau')), 6, 0.5);
-  const ff = PATIENTS.map((p) => { const o = base(p.id).o; return 100 * (o.MAP - o.DBP) / (o.SBP - o.DBP); });
+  // the displayed MAP against the geometric mean of the displayed systolic and diastolic pressures (Chemla 2005)
+  const geo = (id) => { const o = base(id).o; return r0(o.MAP) - Math.sqrt(r0(o.SBP) * r0(o.DBP)); };
   check('five patients on the page', PATIENTS.length === 5);
-  q('lowest share of the pulse pressure at which MAP lies above diastolic pressure, as found, %', Math.min(...ff), 49, 0.5);
-  q('highest share of the pulse pressure at which MAP lies above diastolic pressure, as found, %', Math.max(...ff), 55, 0.5);
-  check('every simulated share exceeds the 41.2% of recorded aortic pressure (Chemla 2005)', Math.min(...ff) > 41.2);
+  check('the simulated MAP exceeds the geometric mean in all five patients', PATIENTS.every((p) => geo(p.id) > 0.5), PATIENTS.map((p) => `${p.id} ${geo(p.id).toFixed(1)}`).join(', '));
+  q('dilated ventricle: MAP above the geometric mean, mmHg', geo('hfref'), 1, 0.5);
+  check('the dilated ventricle has the smallest difference', PATIENTS.every((p) => geo(p.id) >= geo('hfref')));
+  q('normal ventricle: MAP above the geometric mean, mmHg', geo('normal'), 6, 0.5);
+  q('restrictive ventricle: MAP above the geometric mean, mmHg', geo('g3'), 5, 0.5);
+  check('the normal and restrictive ventricles have the two largest differences', ['septicCM', 'vasoTau', 'hfref'].every((id) => geo(id) < Math.min(geo('normal'), geo('g3'))));
 }
 
 // ---------- lateral e′ ----------
