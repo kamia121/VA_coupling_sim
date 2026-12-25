@@ -3,7 +3,8 @@
 import { simulate } from '../site/js/engine.js';
 import { DRUGS, DRUG, combine, kinetics } from '../site/js/pharm.js';
 import { oxygen, lactateStep, perfusion, O2 } from '../site/js/oxygen.js';
-import { SHOCK, createPatient, advance, setDrug, give, setBleed, action, interfaces } from '../site/js/shockcore.js';
+import { SHOCK, createPatient, advance, setDrug, give, setBleed, setUF, action, interfaces } from '../site/js/shockcore.js';
+import { CASES, BUDGET, start, step, status, elapsed } from '../site/js/shockgame.js';
 
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -126,6 +127,53 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   Object.assign(_pac.st, { pos: 'wedge', atr: 'af' }); _pac.buildBeat();
   { const { out } = _pac.signal(40), rd = _pac.reading('wedge', out, 40 * _pac.FS - out.length); check('PAC reading wedge in AF: 130–160 ms band', rd && rd.band && Math.abs((rd.band[1] - rd.band[0]) / _pac.FS - 0.03) < 0.01); }
   Object.assign(_pac.st, { atr: 'sinus', pos: 'ra', challenge: null }); _pac.buildBeat();
+}
+
+// ---------- cases: a goal, limits and a time budget ----------
+// Each case must have a treatment that reaches the goal within the budget without crossing a limit,
+// and the harmful or ineffective choices it is meant to teach must not count as solved.
+{
+  const D = (id, r) => (pt) => setDrug(pt, id, r), Gv = (k) => (pt) => give(pt, k), A = (k) => (pt) => action(pt, k);
+  const play = (id, plan) => {
+    const g = start(id);
+    for (let t = 0; t < BUDGET; t++) { for (const [m, fn] of plan) if (m === t) fn(g.pt); step(g, 1); }
+    return { g, st: status(g) };
+  };
+  const tell = (st) => `MAP ${st.s.map}, CI ${st.s.ci}, LAP ${st.s.lap}, ScvO2 ${st.s.scvo2}, lactate ${st.s.lac}, Ea/Ees ${st.s.ea}`;
+  check('cases: six patients, each with at least one goal', CASES.length === 6 && CASES.every((c) => c.goals.length >= 1 && SHOCK.some((s) => s.id === c.id)));
+  for (const c of CASES) {
+    const { g, st } = play(c.id, []);
+    check(`case ${c.id}: untreated, the patient is not at the goal after ${BUDGET} min`, !st.solved && !st.atGoal, tell(st));
+    check(`case ${c.id}: the clock stops at the budget`, g.over && Math.abs(elapsed(g) - BUDGET) < 1e-6);
+  }
+  const fluid2 = [[0, Gv('crystalloid')], [15, Gv('crystalloid')]];
+  const solved = [
+    ['hemorrhage', 'bleeding controlled', [[0, A('control')]]],
+    ['vasoplegia', 'norepinephrine', [[0, D('norepinephrine', 0.15)]]],
+    ['septicCM', 'norepinephrine with dobutamine', [[0, D('norepinephrine', 0.15)], [0, D('dobutamine', 5)]]],
+    ['cardiogenic', 'dobutamine', [[0, D('dobutamine', 5)]]],
+    ['peIschemia', 'norepinephrine', [[0, D('norepinephrine', 0.15)]]],
+    ['tamponade', 'pericardial drainage', [[0, A('drain')]]],
+  ];
+  for (const [id, name, plan] of solved) { const { st } = play(id, plan); check(`case ${id}: ${name} reaches the goal without crossing a limit`, st.solved, tell(st)); }
+  { const { st } = play('hemorrhage', [[0, D('norepinephrine', 0.2)]]);
+    check('case hemorrhage: norepinephrine without control of the bleeding holds MAP and crosses the cardiac index limit', st.s.map >= 65 && st.limits.find((l) => l.id === 'ci').at !== null && !st.solved, tell(st)); }
+  { const { st } = play('vasoplegia', [[0, D('dobutamine', 5)]]);
+    check('case vasoplegia: dobutamine alone leaves MAP below 65 mmHg', !st.goals.find((x) => x.id === 'map').met && !st.solved, tell(st)); }
+  for (const [drug, rate] of [['norepinephrine', 0.15], ['phenylephrine', 100]]) {
+    const { g, st } = play('septicCM', [[0, D(drug, rate)]]);
+    check(`case septicCM: ${drug} alone raises MAP while ScvO2 and Ea/Ees leave the goal`, st.s.map > g.s0.map && !st.goals.find((x) => x.id === 'scvo2').met && !st.goals.find((x) => x.id === 'ea').met, tell(st));
+  }
+  { const { st } = play('cardiogenic', fluid2);
+    check('case cardiogenic: a liter of crystalloid crosses the LA pressure limit and cardiac index stays below 2.2', st.limits.find((l) => l.id === 'lap').at !== null && !st.goals.find((x) => x.id === 'ci').met, tell(st)); }
+  { const { g, st } = play('cardiogenic', [[0, D('phenylephrine', 100)]]);
+    check('case cardiogenic: phenylephrine raises MAP and crosses the cardiac index limit', st.s.map > g.s0.map && st.limits.find((l) => l.id === 'ci').at !== null, tell(st)); }
+  { const { st } = play('peIschemia', fluid2);
+    check('case peIschemia: a liter of crystalloid leaves MAP below 65 mmHg and lactate rising', !st.goals.find((x) => x.id === 'map').met && !st.goals.find((x) => x.id === 'lac').met, tell(st)); }
+  { const { g, st } = play('tamponade', [[0, D('norepinephrine', 0.15)]]);
+    check('case tamponade: norepinephrine raises MAP and crosses the cardiac index limit', st.s.map > g.s0.map && st.limits.find((l) => l.id === 'ci').at !== null, tell(st)); }
+  { const { st } = play('tamponade', [[0, (pt) => setUF(pt, 500)]]);
+    check('case tamponade: fluid removal crosses the MAP limit', st.limits.find((l) => l.id === 'map').at !== null, tell(st)); }
 }
 
 console.log(failed ? `\n${failed} test(s) failed` : '\nall shock tests passed');
