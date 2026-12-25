@@ -45,6 +45,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 48px; }
 .prose > .grid.cols-2 { max-width: 1000px; }
 .prose .panel > p { max-width: 900px; }
 .lede { font-size: 1.1rem; color: var(--text-muted); }
+.lab-intro { margin: 8px 0 12px; }
+.lab-intro > p { margin: 0 0 6px; }
 
 .site-footer { border-top: 1px solid var(--rule); color: var(--muted); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.76rem; line-height: 1.55; }
 .site-footer .inner { max-width: 1240px; margin: 0 auto; padding: 18px 24px 28px; }
