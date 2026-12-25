@@ -13,7 +13,7 @@
 // without that treatment and compares the two patients at the same minute, so a direction is named
 // for a treatment only when leaving that treatment out moves the value the other way.
 import { createPatient, clonePatient, advance, settle, setDrug, give, setUF, action, volumeExhausted } from './shockcore.js';
-import { DRUG, FLUIDS } from './pharm.js';
+import { DRUGS, DRUG, FLUIDS } from './pharm.js';
 
 export const BUDGET = 60; // simulated minutes the learner has
 export const HOLD = 10;   // minutes every goal must stay met
@@ -52,8 +52,8 @@ const G = {
   scvo2: { id: 'scvo2', label: 'ScvO₂ at least 70%', short: 'ScvO₂ ≥ 70%', ok: (s) => s.scvo2 >= 70, now: (s) => val('scvo2', s.scvo2) },
   vti: { id: 'vti', label: 'LVOT VTI at least 18 cm', short: 'VTI ≥ 18', ok: (s) => s.vti >= 18, now: (s) => val('vti', s.vti) },
   ea: { id: 'ea', label: 'LV Ea/Ees no higher than 1.36', short: 'LV Ea/Ees ≤ 1.36', ok: (s) => s.ea <= 1.36, now: (s) => num('ea', s.ea) },
-  drain: { id: 'drain', label: 'Pericardial fluid drained', short: 'Drained', ok: (s, g) => !!g.acts.drain, now: (s, g) => (g.acts.drain ? 'drained' : 'not drained'), miss: () => 'the pericardial fluid is not drained' },
-  bleed: { id: 'bleed', label: 'Bleeding controlled', short: 'Bleeding controlled', ok: (s, g) => g.pt.bleed === 0, now: (s, g) => (g.pt.bleed ? `${g.pt.bleed} mL/min` : 'controlled'), miss: (s, g) => `the bleeding is not controlled (${g.pt.bleed} mL/min)` },
+  drain: { id: 'drain', label: 'Pericardial fluid drained', short: 'Drained', ok: (s, g) => !!g.acts.drain, now: (s, g) => (g.acts.drain ? 'drained' : 'not drained'), miss: () => 'drainage of the pericardial fluid' },
+  bleed: { id: 'bleed', label: 'Bleeding controlled', short: 'Bleeding controlled', ok: (s, g) => g.pt.bleed === 0, now: (s, g) => (g.pt.bleed ? `${g.pt.bleed} mL/min` : 'controlled'), miss: (s, g) => `control of the bleeding (now ${g.pt.bleed} mL/min)` },
   lac: { id: 'lac', label: 'Lactate lower than at takeover', short: 'Lactate lower', ok: (s, g) => s.lac < g.s0.lac, now: (s, g) => `${num('lac', s.lac)}, was ${num('lac', g.s0.lac)}`, miss: (s, g) => `lactate is not lower than at takeover (${num('lac', s.lac)} mmol/L, was ${num('lac', g.s0.lac)})` },
 };
 const L = {
@@ -97,7 +97,7 @@ export const CASES = [
     unlock: { act: 'control', at: 15, wait: 'Hemostasis is possible in', ready: 'Hemostasis is possible now.' },
     // the case ends when the stressed volume reaches the smallest value the lab simulates
     floor: true,
-    story: (s) => `A previously healthy adult has been bleeding at 30 mL/min for 30 minutes after an injury and has lost ${big(s.bled)} mL. MAP is ${val('map', s.map)} and the heart rate is ${val('hr', s.hr)}, as the baroreflex holds MAP while cardiac output falls. Cardiac index is ${val('ci', s.ci)}, and the LVOT velocity-time integral (VTI), the echocardiographic measure of stroke volume, is ${val('vti', s.vti)}. The bleeding continues until hemostasis, which becomes possible in 15 minutes.`,
+    story: (s) => `A previously healthy adult has been bleeding at 30 mL/min for 30 minutes after an injury and has lost ${big(s.bled)} mL. MAP is ${val('map', s.map)} and the heart rate is ${val('hr', s.hr)}, as the baroreflex holds MAP while cardiac output falls. Cardiac index is ${val('ci', s.ci)}, and the LVOT velocity-time integral (VTI), an echocardiographic surrogate for stroke volume, is ${val('vti', s.vti)}. The bleeding continues until hemostasis, which becomes possible in 15 minutes.`,
     goals: [G.bleed, G.map, G.ci, G.vti], limits: [L.loss, L.ci], watch: ['map', 'ci', 'vti', 'hb', 'bled'],
     ref: { plan: [[0, { k: 'give', kind: 'blood' }], [0, { k: 'give', kind: 'blood' }], [15, { k: 'act', id: 'control' }]], end: { map: 90, ci: 2.7, vti: 19, hb: 14.0, bled: 1350 },
       text: (e) => `Two units of red cells from takeover and hemostasis at 15 min leave LVOT VTI at ${val('vti', e.vti)}, cardiac index at ${val('ci', e.ci)} and hemoglobin at ${val('hb', e.hb)}, with a total loss of ${big(e.bled)} mL.` } },
@@ -220,7 +220,7 @@ function treatmentsGiven(g) {
       const d = DRUG[e0.id], name = d.name.toLowerCase(), r0 = g.pt0.drugs[e0.id].rate, last = events[events.length - 1].rate;
       Object.assign(t, { id: e0.id, r0, last, dir: Math.sign((events.reduce((a, e) => Math.max(a, e.rate), 0) || 0) - r0) || -1,
         label: `${d.name} ${events.map((e) => (e.rate ? `${dose(e.rate)} ${d.unit} from ${at(e)}` : `stopped at ${at(e)}`)).join(', ')}`,
-        ...(r0 > 0 ? { with: last ? `with ${name} at ${dose(last)} ${d.unit}` : `with ${name} stopped`, without: `with it left at ${dose(r0)} ${d.unit}`, lacking: `with ${name} left at ${dose(r0)} ${d.unit}`, row: `${d.name} left at ${dose(r0)}` }
+        ...(r0 > 0 ? { with: last === r0 ? `with ${name} returned to ${dose(r0)} ${d.unit}` : last ? `with ${name} at ${dose(last)} ${d.unit}` : `with ${name} stopped`, without: `with it left at ${dose(r0)} ${d.unit}`, lacking: `with ${name} left at ${dose(r0)} ${d.unit}`, row: `${d.name} left at ${dose(r0)}` }
           : { with: `with the ${name}`, without: 'without it', lacking: `without the ${name}`, row: `Without ${name}` }) });
     } else if (e0.k === 'give') {
       const f = FLUIDS[e0.kind], n = events.length, blood = e0.kind === 'blood';
@@ -240,7 +240,7 @@ function treatmentsGiven(g) {
 
 // One patient as the comparison reads it: the engine's output, the values as displayed, and the
 // resistance after the baroreflex.
-const snap = (pt) => ({ raw: pt.out, s: shown(pt.out, pt), t: pt.t, bled: pt.bled, svr: pt.r.eff.svr, vs: pt.q.vStressed, floor: volumeExhausted(pt),
+const snap = (pt) => ({ raw: pt.out, s: shown(pt.out, pt), t: pt.t, bled: pt.bled, svr: pt.r.eff.svr, vs: pt.q.vStressed, floor: volumeExhausted(pt), tamp: pt.pcdRate > 0,
   ce: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, v.ce])), rate: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, v.rate])),
   left: Object.fromEntries(['crystalloid', 'blood'].map((kind) => [kind, pt.boluses.filter((x) => x.kind === kind).reduce((sum, x) => sum + x.left, 0)])) });
 
@@ -282,7 +282,7 @@ function determinants(a, b) {
   const rel = (x, y) => (x - y) / Math.abs(y), dir = (d, th) => (d >= th ? 1 : d <= -th ? -1 : 0), ea = (o) => o.lvEaEes * o.lvEes;
   const byRate = Math.abs(rel(a.raw.hr, b.raw.hr)) >= 0.6 * Math.abs(rel(a.raw.ci, b.raw.ci));   // the heart rate carries most of the difference in cardiac index
   return {
-    byRate, relSv: rel(a.raw.sv, b.raw.sv), relCvp: rel(a.raw.cvp, b.raw.cvp), sv: dir(rel(a.raw.sv, b.raw.sv), 0.03), hr: dir(a.raw.hr - b.raw.hr, 3), svr: dir(rel(a.svr, b.svr), 0.05), ea: dir(rel(ea(a.raw), ea(b.raw)), 0.05),
+    byRate, relSv: rel(a.raw.sv, b.raw.sv), relHr: rel(a.raw.hr, b.raw.hr), relCvp: rel(a.raw.cvp, b.raw.cvp), sv: dir(rel(a.raw.sv, b.raw.sv), 0.03), hr: dir(a.raw.hr - b.raw.hr, 3), svr: dir(rel(a.svr, b.svr), 0.05), ea: dir(rel(ea(a.raw), ea(b.raw)), 0.05),
     lvEes: dir(rel(a.raw.lvEes, b.raw.lvEes), 0.05), rvEes: dir(rel(a.raw.rvEes, b.raw.rvEes), 0.05), isch: dir(a.raw.ischR - b.raw.ischR, 0.03),
     ischL: dir(a.raw.ischL - b.raw.ischL, 0.03), vs: dir(rel(a.vs, b.vs), 0.02),
   };
@@ -291,7 +291,7 @@ function determinants(a, b) {
 const FILL = {
   cardiogenic: 'An LV with a low Ees gains less than a tenth in stroke volume from more filling, and the added volume raises the mean LA pressure',
   tamponade: 'The pericardial fluid limits filling, so the added volume raises the CVP in a larger proportion than the stroke volume',
-  peIschemia: 'The RV is already distended against a high pulmonary vascular resistance, so the added volume raises its filling pressure without a larger stroke volume',
+  peIschemia: 'The RV is already distended against a high pulmonary vascular resistance, so the added volume raises the CVP in a larger proportion than the stroke volume',
 };
 const LOAD = {
   cardiogenic: 'An LV with a low Ees ejects a smaller stroke volume against the higher Ea',
@@ -301,16 +301,18 @@ const LOAD = {
 // What a drug acts on at its level in the snapshot `a`, from its targets in pharm.js.
 function drugActs(t, a) {
   const d = DRUG[t.id], fx = d.fx, ce = t.dir < 0 ? t.r0 : a.ce[t.id], E = ce / (d.ec50 + ce), sg = t.dir < 0 ? -1 : 1;
+  // the sentence lists the actions at the steady state of the highest rate given, so that it does not change with the minute read
+  const top = t.dir < 0 ? t.r0 : t.events.reduce((m, e) => Math.max(m, e.rate), 0), S = top / (d.ec50 + top);
   const raises = [], lowers = [], say = [], put = (v, what) => (v * sg > 0 ? raises : lowers).push(what);
-  if (Math.abs((fx.svr || 0) * E) >= 0.04) put(fx.svr, 'the systemic vascular resistance');
-  if (Math.abs((fx.ees || 0) * E) >= 0.04) put(fx.ees, 'LV and RV Ees');
-  if (Math.abs((fx.hr || 0) * E) >= 0.04) put(fx.hr, 'the heart rate');
-  if (Math.abs((fx.pvr || 0) * E) >= 0.04) put(fx.pvr, 'the pulmonary vascular resistance');
+  if (Math.abs((fx.svr || 0) * S) >= 0.04) put(fx.svr, 'the systemic vascular resistance');
+  if (Math.abs((fx.ees || 0) * S) >= 0.04) put(fx.ees, 'LV and RV Ees');
+  if (Math.abs((fx.hr || 0) * S) >= 0.04) put(fx.hr, 'the heart rate');
+  if (Math.abs((fx.pvr || 0) * S) >= 0.04) put(fx.pvr, 'the pulmonary vascular resistance');
   if (raises.length) say.push(`raises ${list(raises)}`);
   if (lowers.length) say.push(`lowers ${list(lowers)}`);
-  const vol = (fx.vol || 0) * E * sg;
-  if (Math.abs(vol) >= 40) say.push(vol > 0 ? 'moves blood from the unstressed veins into the stressed volume' : 'moves blood from the stressed volume into the capacitance veins');
-  const who = t.dir < 0 ? `${t.last === 0 ? 'Stopping' : 'Reducing'} ${d.name.toLowerCase()}` : d.name;
+  const vol = (fx.vol || 0) * E * sg, volS = (fx.vol || 0) * S * sg;
+  if (Math.abs(volS) >= 40) say.push(volS > 0 ? 'shifts blood from unstressed to stressed volume' : 'shifts blood from stressed to unstressed volume');
+  const who = t.dir < 0 ? `${t.last === 0 ? 'Stopping' : 'Reducing'} ${d.name.toLowerCase()}` : `By its direct action ${d.name.toLowerCase()}`;
   return { text: say.length ? `${who} ${list(say)}.` : '', vol, svr: (fx.svr || 0) * sg, ees: (fx.ees || 0) * sg, hr: (fx.hr || 0) * sg, pvr: Math.abs((fx.pvr || 0) * E) >= 0.04 ? fx.pvr * sg : 0 };
 }
 
@@ -337,15 +339,26 @@ function values(t, a, b, f) {
 function mechanism(t, a, b, f, brief = false) {
   if (a.floor || b.floor) return [];
   const E = (k) => effect(k, a, b), D = determinants(a, b), id = f.id, pe = id === 'peIschemia', ci = E('ci'), lines = [];
+  // the sentences on pericardial fluid hold only while neither patient has been drained
+  const own = id !== 'tamponade' || (a.tamp && b.tamp);
+  // heart rate and stroke volume as numbers, as neither is in every table
+  const rate = `the heart rate is ${val('hr', a.s.hr)} against ${val('hr', b.s.hr)}`, pct = Math.round(100 * Math.abs(D.relSv));
+  const stroke = pct < 1 ? 'stroke volume is unchanged' : `stroke volume is ${pct}% ${D.relSv > 0 ? 'larger' : 'smaller'}`;
+  const rateLeads = ci > 0 && D.hr > 0 && D.relHr > D.relSv;       // the heart rate carries more of a higher cardiac index than the stroke volume
   // ischemia of either ventricle sets its Ees, so it is named first
   const ischemia = () => {
-    if (D.ischL < 0 && D.lvEes < 0) lines.push(`${b.raw.ischL < 0.97 ? 'LV ischemia is worse' : 'The LV is ischemic'} ${t.with}, as its oxygen demand exceeds its coronary supply, and LV Ees is lower.`);
-    else if (D.ischL > 0 && D.lvEes > 0) lines.push(`LV ischemia is less ${t.with}, and LV Ees is higher.`);
-    if (!pe && D.isch < 0 && D.rvEes < 0) lines.push(`${b.raw.ischR < 0.97 ? 'RV ischemia is worse' : 'The RV is ischemic'} ${t.with}, as its oxygen demand exceeds its coronary supply, and RV Ees is lower.`);
-    else if (!pe && D.isch > 0 && D.rvEes > 0) lines.push(`RV ischemia is less ${t.with}, and RV Ees is higher.`);
+    const worse = (v, x) => (x < 0.97 ? `In the simulator ${v} ischemia is worse ${t.with}, and ${v} Ees is lower.` : `In the simulator the ${v} is ischemic ${t.with}, as ${v} oxygen demand exceeds coronary supply, and ${v} Ees is lower.`);
+    const less = (v, x) => (x < 0.97 ? `In the simulator ${v} ischemia is less ${t.with}, and ${v} Ees is higher.` : `In the simulator the ${v} is ischemic ${t.without} and not ${t.with}, and ${v} Ees is higher.`);
+    if (D.ischL < 0 && D.lvEes < 0) lines.push(worse('LV', b.raw.ischL));
+    else if (D.ischL > 0 && D.lvEes > 0) lines.push(less('LV', a.raw.ischL));
+    if (!pe && D.isch < 0 && D.rvEes < 0) lines.push(worse('RV', b.raw.ischR));
+    else if (!pe && D.isch > 0 && D.rvEes > 0) lines.push(less('RV', a.raw.ischR));
   };
   const oxygen = () => {
-    if (!brief && f.watch.includes('scvo2') && ci && E('scvo2') === ci) lines.push(`With a ${ci > 0 ? 'higher' : 'lower'} cardiac output the tissues extract a ${ci > 0 ? 'smaller' : 'larger'} share of the oxygen delivered.`);
+    const sat = E('scvo2'), hb = E('hb'), hi = sat > 0 ? 'higher' : 'lower';
+    if (brief || !f.watch.includes('scvo2') || !sat) return;
+    if (hb === sat) lines.push(`With a ${hi} hemoglobin${ci === sat ? ` and a ${hi} cardiac output` : ''} the tissues extract a ${sat > 0 ? 'smaller' : 'larger'} share of the oxygen delivered.`);
+    else if (ci === sat) lines.push(`With a ${hi} cardiac output the tissues extract a ${sat > 0 ? 'smaller' : 'larger'} share of the oxygen delivered.`);
   };
   if (t.id) {
     const d = drugActs(t, a);
@@ -357,25 +370,26 @@ function mechanism(t, a, b, f, brief = false) {
     else if (pe && D.isch < 0 && D.rvEes < 0) lines.push(`RV ischemia is worse ${t.with}${d.svr < 0 && E('map') < 0 ? ', as the lower aortic pressure lowers the coronary perfusion of the RV' : ''}, and RV Ees is lower.`);
     else if (pe && d.svr > 0 && E('map') > 0 && a.raw.ischR < 0.97) lines.push('The RV is still ischemic at this aortic pressure.');
     // stroke volume and heart rate behind a difference in cardiac index
-    if (!pe && D.sv < 0 && d.svr > 0 && D.svr > 0 && D.ea > 0) lines.push(`${LOAD[id] || 'The LV ejects a smaller stroke volume against the higher Ea'}${E('lap') > 0 ? ', and the mean LA pressure is higher' : ''}.`);
+    if (!pe && D.sv < 0 && d.svr > 0 && D.svr > 0 && D.ea > 0) lines.push(`${(own && LOAD[id]) || 'The LV ejects a smaller stroke volume against the higher Ea'}${E('lap') > 0 ? ', and the mean LA pressure is higher' : ''}.`);
     else if (D.sv < 0 && d.vol <= -100 && d.svr <= 0 && a.vs < b.vs && !(pe && D.isch) && !D.ischL) lines.push('Venous return and stroke volume are lower with the smaller stressed volume.');
     else if (D.sv < 0 && D.lvEes < 0 && (d.ees < 0 || D.ischL < 0)) lines.push('The LV ejects a smaller stroke volume with the lower Ees.');
-    else if (ci < 0 && D.hr < 0 && D.byRate && D.sv >= 0 && d.hr >= 0 && E('map') > 0) lines.push(`Cardiac index is lower because the baroreflex slows the heart rate at the higher MAP, and stroke volume is ${D.sv ? 'larger' : 'unchanged'}.`);
+    else if (ci < 0 && D.hr < 0 && D.byRate && D.sv >= 0 && d.hr >= 0 && E('map') > 0) lines.push(`Cardiac index is lower because the baroreflex slows the heart rate at the higher MAP (${num('hr', a.s.hr)} against ${val('hr', b.s.hr)}), and ${stroke}.`);
     if (pe && D.sv > 0 && d.ees > 0 && D.rvEes > 0 && !D.isch) lines.push('With a higher RV Ees the RV ejects a larger stroke volume against the pulmonary vascular resistance.');
+    else if (!pe && D.sv > 0 && rateLeads) lines.push(`Cardiac index is higher because ${rate}, and ${d.ees > 0 && D.lvEes > 0 ? `with a higher LV Ees the ${stroke}` : stroke}.`);
     else if (!pe && D.sv > 0 && d.ees > 0 && D.lvEes > 0) lines.push(`With a higher LV Ees the LV ejects a larger stroke volume${E('lap') < 0 ? ' and fills at a lower mean LA pressure' : ''}.`);
     else if (!pe && D.sv > 0 && d.svr < 0 && D.svr < 0 && D.ea < 0) lines.push('The LV ejects a larger stroke volume against the lower Ea.');
-    else if (!pe && !D.sv && d.svr > 0 && d.ees > 0 && D.ea > 0 && D.lvEes > 0) lines.push('The higher LV Ees is offset by the higher Ea, and stroke volume is unchanged.');
-    else if (ci < 0 && d.hr < 0 && D.hr < 0 && D.byRate && D.sv >= 0) lines.push(`Cardiac index is lower because the heart rate is lower, and stroke volume is ${D.sv ? 'larger' : 'unchanged'}.`);
-    else if (ci > 0 && D.hr > 0 && D.byRate && D.sv <= 0) lines.push(`Cardiac index is higher because the heart rate is higher, and stroke volume is ${D.sv ? 'smaller' : 'unchanged'}.`);
-    if (!D.sv && d.vol <= -100 && !d.ees && E('lap') < 0) lines.push('With a smaller stressed volume the LV fills at a lower mean LA pressure, and stroke volume is unchanged.');
+    else if (!pe && !D.sv && d.svr > 0 && d.ees > 0 && D.ea > 0 && D.lvEes > 0) lines.push(ci > 0 && D.hr > 0 && D.byRate ? `The higher LV Ees is offset by the higher Ea, so stroke volume changes by less than 3%, and cardiac index is higher because ${rate}.` : 'The higher LV Ees is offset by the higher Ea, and stroke volume changes by less than 3%.');
+    else if (ci < 0 && d.hr < 0 && D.hr < 0 && D.byRate && D.sv >= 0) lines.push(`Cardiac index is lower because ${rate}, and ${stroke}.`);
+    else if (ci > 0 && D.hr > 0 && D.byRate && D.sv <= 0) lines.push(`Cardiac index is higher because ${rate}, and ${stroke}.`);
+    if (!D.sv && d.vol <= -100 && !d.ees && E('lap') < 0) lines.push('With a smaller stressed volume the LV fills at a lower mean LA pressure, and stroke volume changes by less than 3%.');
     if (d.pvr < 0 && !d.ees && d.svr >= 0 && E('rv') > 0) lines.push(`The RV ejects against a lower pulmonary vascular resistance.${pe ? ' The size of this response is illustrative, as part of the resistance in a patient is fixed obstruction that a vasodilator cannot lower.' : ''}`);
     oxygen();
-    if (id === 'septicCM' && t.id === 'norepinephrine' && t.dir < 0 && E('ea') < 0 && a.s.ea > 1.36 && D.lvEes <= 0) lines.push(`Ea is lower with the lower resistance while LV Ees stays low, so LV Ea/Ees is ${num('ea', a.s.ea)} and stays above 1.36.`);
+    if (id === 'septicCM' && t.id === 'norepinephrine' && t.dir < 0 && E('ea') < 0 && a.s.ea > 1.36 && D.lvEes <= 0) lines.push(`Ea is lower with the lower resistance and LV Ees is no higher, so LV Ea/Ees is ${num('ea', a.s.ea)} and stays above 1.36.`);
   } else if (t.kind) {
     ischemia();
     if (pe && D.isch < 0 && D.rvEes < 0) lines.push(`RV ischemia is worse ${t.with}, and RV Ees is lower.`);
     // the case's own sentence is printed only when the run bears out what it says of stroke volume
-    const fits = { cardiogenic: E('lap') > 0 && D.relSv < 0.1, tamponade: E('cvp') > 0 && D.relCvp > D.relSv, peIschemia: E('cvp') > 0 && D.sv <= 0 }[id];
+    const fits = { cardiogenic: E('lap') > 0 && D.relSv < 0.1 && D.relSv >= 0.005, tamponade: own && E('cvp') > 0 && D.relCvp > D.relSv, peIschemia: E('cvp') > 0 && D.relCvp > D.relSv }[id];
     if (fits) lines.push(`${FILL[id]}.`);
     else if (D.sv > 0 && a.vs > b.vs) lines.push('Venous return and stroke volume are higher with the larger stressed volume.');
     else if (D.sv <= 0 && (E('lap') > 0 || E('cvp') > 0)) lines.push('The added volume raises the filling pressures without a larger stroke volume.');
@@ -385,7 +399,7 @@ function mechanism(t, a, b, f, brief = false) {
     ischemia();
     if (pe && D.isch > 0 && D.rvEes > 0) lines.push(`RV ischemia is less ${t.with}, and RV Ees is higher.`);
     else if (D.sv < 0 && a.vs < b.vs) lines.push('Venous return and stroke volume are lower with the smaller stressed volume.');
-    else if (!D.sv && (E('lap') < 0 || E('cvp') < 0)) lines.push('The filling pressures are lower, and stroke volume is unchanged.');
+    else if (!D.sv && (E('lap') < 0 || E('cvp') < 0)) lines.push('The filling pressures are lower, and stroke volume changes by less than 3%.');
     oxygen();
   } else if (t.key === 'act:control') {
     ischemia();
@@ -394,23 +408,34 @@ function mechanism(t, a, b, f, brief = false) {
   return lines;
 }
 
+// The mechanism sentences that concern the quantity of a limit. One of these is given again when the
+// same treatment crosses a second limit; any other sentence is given once for each treatment.
+const ABOUT = { ci: /stroke volume|heart rate|[Vv]enous return/, lap: /LA pressure/, map: /MAP is/, cvp: /CVP|filling pressure/ };
+// A sentence that states a change away from the limit does not explain why the limit was crossed.
+const OPPOSES = { ci: /larger stroke volume|ardiac index is higher|stroke volume are higher/, map: /MAP is higher|larger stroke volume|ardiac index is higher|stroke volume are higher/, lap: /lower mean LA pressure|filling pressures are lower/ };
+
 // One treatment in the review: what it is, what it acts on, the displayed values with and without
 // it at the end of the run, and the mechanisms for the differences. `pairs` and `claims` list the
 // values and the mechanisms the lines state, each with its minute, for the tests.
 function explain(t, f) {
   const a = f.now, b = t.cf, lines = [], pairs = [], claims = [];
-  const at = (x, y, also) => {           // the values and the mechanisms at one minute
+  const at = (x, y, also, tag) => {      // the values and the mechanisms at one minute
     const v = values(t, x, y, f), m = mechanism(t, x, y, f).filter((line) => !lines.includes(line));
+    if (tag && !v.pairs.some((q) => q.with !== q.without)) return;
     for (const minute of [x.t, ...(also ? [also] : [])]) pairs.push(...v.pairs.map((q) => ({ key: t.key, at: minute, ...q })));
     claims.push(...m.map((text) => ({ key: t.key, at: x.t, text })));
-    lines.push(also ? v.text.replace(/^At \d+ min /, `At ${mins(also)} and at ${mins(x.t)} `) : v.text, ...m);
+    lines.push(also ? v.text.replace(/^At \d+ min /, `At ${mins(also)} and at ${mins(x.t)} `) : tag ? v.text.replace(/^At (\d+ min) /, `At $1, ${tag}, `) : v.text, ...m);
   };
+  // in tamponade a treatment started before drainage is read at the last minute before it as well
+  const pre = () => { if (t.pre && !t.pre.a.floor && !t.pre.b.floor) at(t.pre.a, t.pre.b, null, 'before drainage'); };
   if (t.id) {
     const d = drugActs(t, a);
     if (d.text) lines.push(d.text);
+    pre();
     at(a, b);
     if (t.id === 'milrinone' && a.rate.milrinone > 0 && a.ce.milrinone < 0.9 * a.rate.milrinone) lines.push(`Milrinone has a half-life of about 2 hours, so its effect is still building at ${mins(a.t)}.`);
-    if (t.id === 'epinephrine' && a.rate.epinephrine > 0) lines.push(`${f.s.lac - f.s0.lac >= 0.3 - 1e-9 ? `Lactate rose from ${num('lac', f.s0.lac)} to ${val('lac', f.s.lac)}. ` : ''}Part of the lactate under epinephrine is produced aerobically through β₂-adrenergic stimulation and does not depend on perfusion.`);
+    // lactate is the sum of the parts that each production term makes, so the β2 part is exact
+    if (t.id === 'epinephrine' && +a.raw.lacB2.toFixed(1) >= 0.1) lines.push(`Epinephrine stimulates aerobic lactate production through β₂-adrenergic receptors, and that production does not depend on oxygen delivery. It accounts for ${val('lac', +a.raw.lacB2.toFixed(1))} of the lactate of ${val('lac', f.s.lac)} at ${mins(a.t)}.`);
   } else if (t.kind) {
     const blood = t.kind === 'blood', left = a.left[t.kind], rest = (v) => v.replace(/^At \d+ min /, '');
     lines.push(blood ? 'Red cells stay in the vessels, so the stressed volume they add is held.'
@@ -423,6 +448,7 @@ function explain(t, f) {
     else { if (t.peak) at(t.peak.a, t.peak.b); at(a, b); }
   } else if (t.key === 'uf') {
     lines.push('Fluid removal lowers the stressed volume.');
+    pre();
     at(a, b);
   } else if (t.key === 'act:drain') {
     const fills = !a.floor && !b.floor && effect('cvp', a, b) < 0 && determinants(a, b).sv > 0;
@@ -441,7 +467,7 @@ function explain(t, f) {
 // that reaches the goals.
 export function review(g) {
   const st = status(g), c = g.c, pt = g.pt, T = pt.t;
-  const lower = (text) => (/^(MAP|ScvO|LV|RV|CVP)/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
+  const lower = (text) => (/^(MAP|ScvO|LV|RV|CVP|Ea )/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
   const missText = (x) => (G[x.id].miss ? G[x.id].miss(st.s, g) : `${lower(x.label)} (now ${x.now})`);
   const unmet = st.goals.filter((x) => !x.met).map(missText);
   const crossedList = st.limits.filter((x) => x.at !== null).sort((x, y) => x.at - y.at);
@@ -452,24 +478,29 @@ export function review(g) {
   else if (g.end === 'recovered') { head = 'Goals held, after a limit was crossed'; text = `Every goal was met from ${mins(g.heldFrom)} and held for ${HOLD} minutes. ${limitWord} on the way: ${list(crossedText)}.`; }
   else if (g.end === 'lost') {
     head = `The case ended at ${mins(T)}`;
-    text = `At a blood loss of ${big(st.s.bled)} mL the stressed volume has fallen to the smallest value the simulator represents, so the case counts as failed.${crossedText.length ? ` ${limitWord}: ${list(crossedText)}.` : ''}`;
+    const out = Math.round(pt.removed - g.removed0);
+    text = `At a blood loss of ${big(st.s.bled)} mL${out >= 1 ? ` and a fluid removal of ${big(out)} mL` : ''} the stressed volume has fallen to the smallest value the simulator represents, so the case counts as failed.${crossedText.length ? ` ${limitWord}: ${list(crossedText)}.` : ''}`;
   } else {
     head = g.end === 'time' ? 'Time is up' : `Stopped at ${mins(T)}`;
-    text = st.atGoal ? `Every goal is met and has held for ${mins(st.held)} of the ${HOLD} the case asks for.` : `Not met: ${list(unmet)}.`;
+    text = st.atGoal ? `Every goal has been met since ${mins(g.heldFrom)}, for less than the required ${HOLD} minutes.` : `Not met: ${list(unmet)}.`;
     if (crossedText.length) text += ` ${limitWord}: ${list(crossedText)}.`;
   }
 
   // the patient with everything given, and with each treatment left out, at the end and at each limit crossing
+  const running = DRUGS.filter((d) => g.pt0.drugs[d.id].rate > 0);          // infusions already running at takeover
   const given = treatmentsGiven(g), numeric = crossedList.filter((x) => L[x.id].k !== 'bled').map((x) => ({ ...x, k: L[x.id].k }));
   const now = snap(pt), played = (at) => g.trace.find((x) => Math.abs(x.t - at) < 1e-6);
   for (const t of given) {
     // a fluid is also read at the first judged minute after its last bolus had run in, when the run went on for 10 minutes more
     const ran = t.kind ? g.trace.find((x) => x.t >= t.events[t.events.length - 1].t + FLUIDS[t.kind].over - 1e-9) : null, peak = ran && ran.t <= T - 10 ? ran.t : null;
-    const times = [...new Set([...numeric.filter((x) => x.at > t.from + 1e-9).map((x) => x.at), ...(peak === null ? [] : [peak]), T])].sort((x, y) => x - y);
+    // the minute of drainage, read before it, for a drug or a fluid removal that was started earlier and ran on for 5 minutes after it
+    const u = c.id === 'tamponade' && g.acts.drain && (t.id || t.key === 'uf') && t.from < g.acts.drain[0] - 1e-9 && T >= g.acts.drain[0] + 5 ? g.acts.drain[0] : null;
+    const times = [...new Set([...numeric.filter((x) => x.at > t.from + 1e-9).map((x) => x.at), ...(peak === null ? [] : [peak]), ...(u === null ? [] : [u]), T])].sort((x, y) => x - y);
     const out = replayWithout(g, (e) => keyOf(e) === t.key, times);
     t.cf = out[out.length - 1];
     t.atCross = Object.fromEntries(times.map((at, i) => [at, out[i]]));
     if (peak !== null) t.peak = { a: played(peak), b: t.atCross[peak] };
+    if (u !== null) t.pre = { a: played(u), b: t.atCross[u] };
   }
   const none = given.length > 1 || numeric.length ? replayWithout(g, () => true, [...numeric.map((x) => x.at), T]) : null;
   const treated = numeric.map((x) => played(x.at));
@@ -486,18 +517,19 @@ export function review(g) {
 
   // the table: one row for each judged or watched value, one column for each patient compared
   const keys = [...new Set([...judged, ...c.watch])];
-  const columns = [['Takeover', { s: g.s0 }], [mins(T), now], ...given.map((t) => [t.row, t.cf]), ...(none && given.length > 1 ? [['Nothing given', none[none.length - 1]]] : [])];
+  const columns = [['Takeover', { s: g.s0 }], [mins(T), now], ...given.map((t) => [t.row, t.cf]), ...(none && given.length > 1 ? [[running.length ? 'Nothing changed' : 'Nothing given', none[none.length - 1]]] : [])];
   const table = { head: columns.map((x) => x[0]),
     rows: keys.map((k) => [`${cap(U[k][0])}${U[k][1] ? ` (${U[k][1].trim()})` : ''}`, ...columns.map(([, x]) => (x.floor && x !== now ? '–' : num(k, x.s[k])))]),
     caption: given.length ? `The patient at takeover and at ${mins(T)}, and the patient at ${mins(T)} with ${given.length > 1 ? 'one treatment' : 'the treatment'} left out.` : `The patient at takeover and at ${mins(T)}.` };
 
   // each limit crossed: the value at that minute without each treatment given before it
-  const limits = [], given1 = new Set(), audit = { pairs: items.flatMap((x) => x.pairs), claims: items.flatMap((x) => x.claims) };
+  // A mechanism follows the value of the treatment it belongs to, and is given once for each treatment.
+  const limits = [], saidOf = new Map(given.map((t) => [t.key, new Set()])), audit = { pairs: items.flatMap((x) => x.pairs), claims: items.flatMap((x) => x.claims) };
   for (const x of crossedList) {
     const l = L[x.id], at = x.at;
     if (l.k === 'bled') { const u = c.unlock.at; limits.push(`${l.crossed} at ${mins(at)}, ${mins(at - u)} after hemostasis became possible.`); continue; }
     const before = given.filter((t) => t.from < at - 1e-9), floored = before.filter((t) => t.atCross[at].floor), cmp = before.filter((t) => !t.atCross[at].floor);
-    const back = cmp.filter((t) => !l.hit(t.atCross[at].s, g)), reasons = [];
+    const back = cmp.filter((t) => !l.hit(t.atCross[at].s, g));
     const n = numeric.findIndex((y) => y.at === at), alone = none[n].s;
     let why;
     const drift = c.drift ? c.drift(g, at) : '';
@@ -507,11 +539,14 @@ export function review(g) {
       if (cmp.length) why += ` ${cap(list(cmp.map((t) => t.lacking)))} it stays beyond the limit.`;
     }
     else if (back.length) {
-      for (const t of back) {
+      why = back.map((t) => {
+        const said = saidOf.get(t.key), reasons = mechanism(t, treated[n], t.atCross[at], f, true).filter((text) => !OPPOSES[l.k].test(text) && (!said.has(text) || ABOUT[l.k].test(text)));
         audit.pairs.push({ key: t.key, at, k: l.k, with: treated[n].s[l.k], without: t.atCross[at].s[l.k], raw: rawOf(l.k, t.atCross[at]) });
-        for (const text of mechanism(t, treated[n], t.atCross[at], f, true)) if (!given1.has(text)) { given1.add(text); reasons.push(text); audit.claims.push({ key: t.key, at, text }); }
-      }
-      why = [`${cap(list(back.map((t) => `${t.lacking} it is ${val(l.k, t.atCross[at].s[l.k])}`)))} at that minute.`, ...reasons].join(' ');
+        for (const text of reasons) { said.add(text); audit.claims.push({ key: t.key, at, text }); }
+        // with two treatments behind one limit, the first mechanism names the treatment it belongs to
+        const named = back.length > 1 && reasons.length && !/^With |^In the simulator/.test(reasons[0]) ? [`${cap(t.with)}, ${lower(reasons[0])}`, ...reasons.slice(1)] : reasons;
+        return [`${cap(t.lacking)} it is ${val(l.k, t.atCross[at].s[l.k])} at that minute.`, ...named].join(' ');
+      }).join(' ') + (drift ? ` ${drift}` : '');
     }
     else if (l.hit(alone, g)) why = `With nothing given it is ${val(l.k, alone[l.k])} at that minute.${drift ? ` ${drift}` : ''}`;
     else why = `With nothing given it is ${val(l.k, alone[l.k])} at that minute, and it stays beyond the limit when any one of the treatments is left out.`;
@@ -520,24 +555,23 @@ export function review(g) {
 
   // what the course shows that no single treatment explains
   const notes = [];
-  if (!given.length) notes.push('No treatment was given during the case.');
+  if (!given.length) notes.push(running.length ? `${cap(list(running.map((d) => `${d.name.toLowerCase()} was left at ${dose(g.pt0.drugs[d.id].rate)} ${d.unit}`)))}, and nothing was added during the case.` : 'No treatment was given during the case.');
   if (c.id === 'hemorrhage') {
     if (pt.bleed > 0) notes.push(`The bleeding is not controlled, and the loss has reached ${big(st.s.bled)} mL. ${T < c.unlock.at ? `Hemostasis is possible from ${mins(c.unlock.at)}.` : `Hemostasis has been possible since ${mins(c.unlock.at)}.`}`);
   }
   if (c.id === 'hemorrhage' && given.length === 1 && given[0].key === 'act:control' && T > given[0].from) {
     const then = replayWithout(g, () => false, [given[0].from])[0].s;
-    if (st.s.ci > then.ci) notes.push(`From hemostasis at ${mins(given[0].from)} to ${mins(T)} cardiac index rose from ${num('ci', then.ci)} to ${val('ci', st.s.ci)} with no volume given, as transcapillary refill returns plasma to the vessels.`);
+    if (st.s.ci > then.ci) notes.push(`From hemostasis at ${mins(given[0].from)} to ${mins(T)} cardiac index rose from ${num('ci', then.ci)} to ${val('ci', st.s.ci)} with no volume given, as transcapillary refill returns interstitial fluid to the vessels.`);
   }
   if (c.id === 'tamponade' && !g.acts.drain) notes.push(`The hemopericardium has grown by ${Math.round(EFFUSION_RATE * T)} mL since takeover, and it limits filling for as long as it remains.`);
   if (c.id === 'peIschemia') {
     const h = pt.hist.filter((p) => p.t >= 0), last = h[h.length - 1], prev = h.filter((p) => p.t <= last.t - 5 + 1e-9).pop();
     if (prev && T >= 5) notes.push(`Lactate is ${val('lac', st.s.lac)}, against ${num('lac', g.s0.lac)} at takeover, and ${last.lac > prev.lac + 0.02 ? 'is still rising' : last.lac < prev.lac - 0.02 ? 'is falling' : 'is steady'} over the last 5 minutes.`);
   }
-  if ((c.id === 'vasoplegia' || c.id === 'septicCM') && st.atGoal && pt.drugs.epinephrine.rate === 0 && st.s.lac >= g.s0.lac) notes.push(`Lactate is ${val('lac', st.s.lac)} and has not fallen. Part of the lactate in sepsis is produced aerobically under adrenergic stimulation and does not depend on oxygen delivery, so restoring MAP and cardiac output does not clear it within the hour.`);
+  if ((c.id === 'vasoplegia' || c.id === 'septicCM') && st.atGoal && pt.drugs.epinephrine.rate === 0 && st.s.lac >= g.s0.lac) notes.push(`Lactate is ${val('lac', st.s.lac)} and has not fallen. Part of the lactate in sepsis is produced aerobically under adrenergic stimulation, and that production does not depend on oxygen delivery.`);
 
   // a mechanism already given for a limit is not repeated under the treatment
-  const said = new Set(limits.flatMap((x) => x.split(/(?<=\.) /)));
-  for (const x of items) x.lines = x.lines.filter((line) => !said.has(line));
+  given.forEach((t, i) => { items[i].lines = items[i].lines.filter((line) => !saidOf.get(t.key).has(line)); });
   const points = [...limits, ...items.flatMap((x) => x.lines), ...notes];
   return { head, text, good: g.end === 'solved', table, items, limits, notes, points, path: c.ref.text(c.ref.end), t: T,
     audit, given: given.map((t) => ({ key: t.key, label: t.label, row: t.row, cf: t.cf.s, floor: t.cf.floor, raw: Object.fromEntries(keys.map((k) => [k, rawOf(k, t.cf)])) })) };

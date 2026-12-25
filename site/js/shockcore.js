@@ -58,12 +58,13 @@ export function createPatient(id) {
     bleed: sc.bleed || 0, ufRate: 0,    // mL/min, mL/h
     pcdFluid: base.pcdFluid, pcdRate: 0,   // mL, and mL/min of accumulation until drainage
     hbMass: (sc.hb ?? O2.hb) * BV0 / 100,
-    lac: null, warm: null, r: null, out: null,
+    lac: null, lacB2: 0, warm: null, r: null, out: null,
     log: [], hist: [],
   };
   solve(pt);
   // lactate starts as if the patient had been in this state for an hour
   pt.lac = lactateStep(1, 60, lacInput(pt));
+  pt.lacB2 = lactateStep(0, 60, { ...lacInput(pt), part: 'beta2' });
   pt.out = readout(pt);
   record(pt);
   return pt;
@@ -133,6 +134,7 @@ export function advance(pt, dt, solveAfter = true) {
     pt.removed += pt.ufRate / 60 * h;
     pt.pcdFluid += pt.pcdRate * h;
     pt.lac = lactateStep(pt.lac, h, lin);
+    pt.lacB2 = lactateStep(pt.lacB2, h, { ...lin, part: 'beta2' });   // the part of the lactate produced through β2 stimulation
     pt.t += h;
   }
   if (!solveAfter) return pt.out;
@@ -187,7 +189,7 @@ export function readout(pt) {
     vti: lv.SVout / O2.lvotArea, tapse, tapsePasp: tapse / h.PASP,
     grad: h.avPeakGrad, pmsf: h.Pmsf, vrGrad: h.vrGrad, rvr: h.Rvr,
     hb: o.hb, do2: ox.do2, do2kg: ox.do2kg, do2crit: ox.do2crit, vo2: ox.vo2, er: ox.er, svo2: ox.svo2, gap: ox.gap,
-    lac: pt.lac ?? 1, ...pf,
+    lac: pt.lac ?? 1, lacB2: pt.lacB2 ?? 0, ...pf,
     reflex: r.eff.reflex, ischR: h.ischR, ischL: h.ischL,
     balance: dBV(pt), given: pt.given, bled: pt.bled,
   };

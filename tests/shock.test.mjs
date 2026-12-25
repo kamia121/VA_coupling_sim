@@ -4,7 +4,7 @@ import { simulate } from '../site/js/engine.js';
 import { DRUGS, DRUG, FLUIDS, combine, kinetics } from '../site/js/pharm.js';
 import { oxygen, lactateStep, perfusion, O2 } from '../site/js/oxygen.js';
 import { SHOCK, VS_MIN, createPatient, clonePatient, advance, settle, volumeExhausted, setDrug, give, setBleed, setUF, action, interfaces } from '../site/js/shockcore.js';
-import { CASES, CASE_BY, BUDGET, HOLD, EFFUSION_RATE, shown, start, step, stop, status, elapsed, apply, canAct, review, replay } from '../site/js/shockgame.js';
+import { CASES, CASE_BY, BUDGET, HOLD, EFFUSION_RATE, shown, start, step, stop, status, elapsed, apply, canAct, review, replay, minute } from '../site/js/shockgame.js';
 
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -142,7 +142,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   const todo = (pt, e) => { if (e.k === 'drug') setDrug(pt, e.id, e.rate); else if (e.k === 'give') give(pt, e.kind); else if (e.k === 'uf') setUF(pt, e.v); else action(pt, e.id); };
   const at3 = (t) => t.toFixed(3);
   // one patient at one minute: the values as displayed, the engine's output and the determinants
-  const view = (pt) => ({ t: pt.t, s: shown(pt.out, pt), o: pt.out, svr: pt.r.eff.svr, pvr: pt.q.pvr, vs: pt.q.vStressed, floor: volumeExhausted(pt), pcd: pt.pcdFluid });
+  const view = (pt) => ({ t: pt.t, s: shown(pt.out, pt), o: pt.out, svr: pt.r.eff.svr, pvr: pt.q.pvr, vs: pt.q.vStressed, floor: volumeExhausted(pt), pcd: pt.pcdFluid, tamp: pt.pcdRate > 0 });
   // The plans below are played on the 2.5 min clock, the fastest of the page, as a solve near the
   // threshold of RV ischemia takes up to 0.7 s. The reference paths and the minutes that the text
   // quotes are replayed on the 1 min clock.
@@ -187,6 +187,8 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
 
   // What a mechanism sentence asserts of the patient with the treatment (a) against the patient
   // without it (b). A sentence the list does not know fails, so a new sentence needs a new entry.
+  // `m` is the match of the entry in the sentence, for the numbers the sentence quotes.
+  const svPct = (a, b) => 100 * (a.o.sv / b.o.sv - 1);
   const CLAIMS = [
     [/RV ischemia is less .*RV Ees is higher/, (a, b) => a.o.ischR > b.o.ischR && a.o.rvEes > b.o.rvEes],
     [/as the higher aortic pressure raises the coronary perfusion/, (a, b) => a.o.map > b.o.map],
@@ -196,37 +198,49 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     [/MAP is higher because the systemic vascular resistance/, (a, b) => a.o.map > b.o.map && a.svr > b.svr],
     [/resistance and the cardiac index are lower|although cardiac index is lower/, (a, b) => a.o.ci < b.o.ci],
     [/resistance and the cardiac index are higher|although cardiac index is higher/, (a, b) => a.o.ci > b.o.ci],
-    [/(The LV is ischemic|LV ischemia is worse) .*LV Ees is lower/, (a, b) => a.o.ischL < 1 && a.o.ischL < b.o.ischL && a.o.lvEes < b.o.lvEes],
+    [/([Tt]he LV is ischemic|LV ischemia is worse) .*LV Ees is lower/, (a, b) => a.o.ischL < 1 && a.o.ischL < b.o.ischL && a.o.lvEes < b.o.lvEes],
+    [/the LV is ischemic [^,]* and not .*LV Ees is higher/, (a, b) => b.o.ischL < 1 && a.o.ischL > b.o.ischL && a.o.ischL >= 0.96 && a.o.lvEes > b.o.lvEes],
+    [/the RV is ischemic [^,]* and not .*RV Ees is higher/, (a, b) => b.o.ischR < 1 && a.o.ischR > b.o.ischR && a.o.ischR >= 0.96 && a.o.rvEes > b.o.rvEes],
+    [/ischemi[ac] .*(with|without) .*Ees is (lower|higher)/, (a, b, m, text) => /^In the simulator /.test(text) || /^RV ischemia is (less|worse)/.test(text)],
     [/LV ischemia is worse/, (a, b) => b.o.ischL < 1],
     [/LV ischemia is less .*LV Ees is higher/, (a, b) => a.o.ischL > b.o.ischL && a.o.lvEes > b.o.lvEes],
-    [/(The RV is ischemic|RV ischemia is worse) .*RV Ees is lower/, (a, b) => a.o.ischR < 1 && a.o.ischR < b.o.ischR && a.o.rvEes < b.o.rvEes],
+    [/([Tt]he RV is ischemic|RV ischemia is worse) .*RV Ees is lower/, (a, b) => a.o.ischR < 1 && a.o.ischR < b.o.ischR && a.o.rvEes < b.o.rvEes],
     [/ejects a smaller stroke volume against the higher Ea/, (a, b) => a.o.sv < b.o.sv && a.o.lvEaEes * a.o.lvEes > b.o.lvEaEes * b.o.lvEes],
     [/and the mean LA pressure is higher/, (a, b) => a.o.lap > b.o.lap],
     [/Venous return and stroke volume are lower with the smaller stressed volume/, (a, b) => a.o.sv < b.o.sv && a.vs < b.vs],
     [/ejects a smaller stroke volume with the lower Ees/, (a, b) => a.o.sv < b.o.sv && a.o.lvEes < b.o.lvEes],
     [/because the baroreflex slows the heart rate at the higher MAP/, (a, b) => a.o.ci < b.o.ci && a.o.hr < b.o.hr && a.o.map > b.o.map],
-    [/and stroke volume is larger/, (a, b) => a.o.sv > b.o.sv],
-    [/and stroke volume is smaller/, (a, b) => a.o.sv < b.o.sv],
-    [/stroke volume is unchanged/, (a, b) => Math.abs(a.o.sv / b.o.sv - 1) < 0.05],
+    // the heart rates and the stroke volume that a sentence quotes
+    [/heart rate at the higher MAP \((\d+) against (\d+)\/min\)/, (a, b, m) => a.s.hr === +m[1] && Math.abs(b.s.hr - m[2]) <= 1],
+    [/the heart rate is (\d+)\/min against (\d+)\/min/, (a, b, m) => a.s.hr === +m[1] && Math.abs(b.s.hr - m[2]) <= 1],
+    [/stroke volume is (\d+)% (larger|smaller)/, (a, b, m) => Math.sign(svPct(a, b)) === (m[2] === 'larger' ? 1 : -1) && Math.abs(Math.abs(svPct(a, b)) - m[1]) <= 1],
+    [/stroke volume is unchanged/, (a, b) => Math.abs(svPct(a, b)) < 1.5],
+    [/stroke volume changes by less than 3%/, (a, b) => Math.abs(svPct(a, b)) < 4],
+    [/with a higher LV Ees the stroke volume is/, (a, b) => a.o.lvEes > b.o.lvEes && a.o.sv > b.o.sv],
+    // the sentences on pericardial fluid are for two patients who both still have it
+    [/filling is limited by pericardial fluid|The pericardial fluid limits filling/, (a, b) => a.tamp && b.tamp],
     [/With a higher RV Ees the RV ejects a larger stroke volume/, (a, b) => a.o.rvEes > b.o.rvEes && a.o.sv > b.o.sv],
-    [/With a higher LV Ees the LV ejects a larger stroke volume/, (a, b) => a.o.lvEes > b.o.lvEes && a.o.sv > b.o.sv],
+    [/With a higher LV Ees the LV ejects a larger stroke volume/, (a, b) => a.o.lvEes > b.o.lvEes && a.o.sv > b.o.sv && !(a.o.hr - b.o.hr >= 3.5 && a.o.hr / b.o.hr > a.o.sv / b.o.sv + 0.01)],
     [/fills at a lower mean LA pressure/, (a, b) => a.o.lap < b.o.lap],
     [/ejects a larger stroke volume against the lower Ea/, (a, b) => a.o.sv > b.o.sv && a.o.lvEaEes * a.o.lvEes < b.o.lvEaEes * b.o.lvEes],
     [/The higher LV Ees is offset by the higher Ea/, (a, b) => a.o.lvEes > b.o.lvEes && a.o.lvEaEes * a.o.lvEes > b.o.lvEaEes * b.o.lvEes],
-    [/Cardiac index is lower because (the heart rate is lower|the baroreflex slows the heart rate)/, (a, b) => a.o.ci < b.o.ci && a.o.hr < b.o.hr],
-    [/Cardiac index is higher because the heart rate is higher/, (a, b) => a.o.ci > b.o.ci && a.o.hr > b.o.hr],
+    [/[Cc]ardiac index is lower because (the heart rate is \d+|the baroreflex slows the heart rate)/, (a, b) => a.o.ci < b.o.ci && a.o.hr < b.o.hr],
+    [/[Cc]ardiac index is higher because the heart rate is \d+/, (a, b) => a.o.ci > b.o.ci && a.o.hr > b.o.hr],
     [/With a smaller stressed volume the LV fills/, (a, b) => a.vs < b.vs],
     [/The RV ejects against a lower pulmonary vascular resistance/, (a, b) => a.pvr < b.pvr && a.o.rvEesEa > b.o.rvEesEa],
-    [/extract a smaller share of the oxygen/, (a, b) => a.o.ci > b.o.ci && a.o.svo2 > b.o.svo2],
-    [/extract a larger share of the oxygen/, (a, b) => a.o.ci < b.o.ci && a.o.svo2 < b.o.svo2],
-    [/Ea is lower with the lower resistance while LV Ees stays low/, (a, b) => a.svr < b.svr && a.o.lvEaEes < b.o.lvEaEes && a.s.ea > 1.36],
+    [/extract a smaller share of the oxygen/, (a, b) => a.o.svo2 > b.o.svo2],
+    [/extract a larger share of the oxygen/, (a, b) => a.o.svo2 < b.o.svo2],
+    [/With a higher (hemoglobin and a higher )?cardiac output/, (a, b) => a.o.ci > b.o.ci],
+    [/With a lower (hemoglobin and a lower )?cardiac output/, (a, b) => a.o.ci < b.o.ci],
+    [/With a higher hemoglobin/, (a, b) => a.o.hb > b.o.hb],
+    [/With a lower hemoglobin/, (a, b) => a.o.hb < b.o.hb],
+    [/Ea is lower with the lower resistance and LV Ees is no higher/, (a, b) => a.svr < b.svr && a.o.lvEaEes < b.o.lvEaEes && a.s.ea > 1.36 && a.o.lvEes < 1.06 * b.o.lvEes],
     [/gains less than a tenth in stroke volume from more filling, and the added volume raises the mean LA pressure/, (a, b) => a.o.sv / b.o.sv < 1.1 && a.o.lap > b.o.lap && a.vs > b.vs],
     [/raises the CVP in a larger proportion than the stroke volume/, (a, b) => a.o.cvp > b.o.cvp && a.o.cvp / b.o.cvp > a.o.sv / b.o.sv],
-    [/raises its filling pressure without a larger stroke volume/, (a, b) => a.o.cvp > b.o.cvp && a.o.sv / b.o.sv < 1.03],
     [/Venous return and stroke volume are higher with the larger stressed volume/, (a, b) => a.o.sv > b.o.sv && a.vs > b.vs],
     [/raises the filling pressures without a larger stroke volume/, (a, b) => (a.o.lap > b.o.lap || a.o.cvp > b.o.cvp) && a.o.sv / b.o.sv < 1.03],
     [/dilutes the red cells/, (a, b) => a.o.hb < b.o.hb],
-    [/The filling pressures are lower, and stroke volume is unchanged/, (a, b) => a.o.lap < b.o.lap || a.o.cvp < b.o.cvp],
+    [/The filling pressures are lower, and stroke volume changes/, (a, b) => a.o.lap < b.o.lap || a.o.cvp < b.o.cvp],
     [/fill to a larger volume at a lower venous pressure/, (a, b) => a.o.cvp < b.o.cvp && a.o.sv > b.o.sv],
   ];
   // a difference between the two patients that a review should not leave without a mechanism
@@ -259,7 +273,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
       const a = full(m.at), b = less(m.key, m.at), rules = CLAIMS.filter(([re]) => re.test(m.text));
       if (!rules.length) bad.push(`${m.key}: no check for "${m.text}"`);
       else if (!a) bad.push(`${m.key} at ${m.at}: minute not played`);
-      else for (const [re, ok] of rules) if (!ok(a, b)) bad.push(`${m.key} at ${at3(m.at)}: "${m.text}" fails ${re.source}`);
+      else for (const [re, ok] of rules) if (!ok(a, b, m.text.match(re), m.text)) bad.push(`${m.key} at ${at3(m.at)}: "${m.text}" fails ${re.source}`);
     }
     // the table: takeover, the end, and the end without each treatment
     r.given.forEach((t) => {
@@ -277,6 +291,17 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
       const lost = lines.match(/the blood loss is ([\d,]+) mL at \d+ min and the stressed volume has fallen/);
       if (lost && !(b.floor && !end.floor && n(lost[1]) === Math.round(b.o.bled))) bad.push(`${t.key}: "at the floor without it" is false`);
       if ((end.floor || b.floor) && !/so no values are compared/.test(lines)) bad.push(`${t.key}: values compared at the volume floor`);
+      // the part of the lactate that epinephrine makes through β2 stimulation
+      const part = +end.o.lacB2.toFixed(1), epi = lines.match(/It accounts for ([\d.]+) mmol\/L of the lactate of ([\d.]+) mmol\/L at (\d+) min/);
+      if (epi && !(t.key === 'drug:epinephrine' && +epi[1] === part && +epi[2] === end.s.lac && +epi[3] === minute(T) && part <= end.o.lac)) bad.push(`${t.key}: ${epi[0]}, the run has ${part} of ${end.s.lac}`);
+      if (!epi && t.key === 'drug:epinephrine' && part >= 0.1) bad.push(`${t.key}: ${part} mmol/L of lactate from β2 stimulation is not stated`);
+      if (t.key !== 'drug:epinephrine' && !keys.includes('drug:epinephrine') && end.o.lacB2 !== 0) bad.push(`${t.key}: β2 lactate ${end.o.lacB2} with no epinephrine`);
+      if (/Lactate rose from/.test(lines)) bad.push(`${t.key}: a rise of lactate is credited to one treatment`);
+      // a comparison before drainage is made at the minute of drainage, for a treatment started before it
+      const pre = lines.match(/At (\d+) min, before drainage,/);
+      if (pre && !(g.acts.drain && +pre[1] === minute(g.acts.drain[0]) && g.events.find((e) => keyOf(e) === t.key).t < g.acts.drain[0] && full(g.acts.drain[0]).tamp && less(t.key, g.acts.drain[0]).tamp)) bad.push(`${t.key}: "${pre[0]}" is not before drainage`);
+      // a drug opens with its direct actions, which are the same at every minute of the run
+      if (t.key.startsWith('drug:') && !/^(By its direct action|Stopping|Reducing) /.test(r.items[i].lines[0])) bad.push(`${t.key}: opens with "${r.items[i].lines[0]}"`);
       if (end.floor || b.floor) return;
       const large = Object.keys(LARGE).filter((k) => watch.includes(k) && Math.abs(RAWV[k](end.o) - RAWV[k](b.o)) >= LARGE[k]);
       if (large.length && !r.audit.claims.some((m) => m.key === t.key)) bad.push(`${t.key}: ${large.join(', ')} differ${large.length > 1 ? '' : 's'} widely with no mechanism (${large.map((k) => `${k} ${end.s[k]} against ${b.s[k]}`).join(', ')})`);
@@ -297,6 +322,9 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
       if (!before.length && !/No treatment had been given by then|hemopericardium had grown/.test(line)) bad.push(`limit ${l.id}: unexplained with no treatment before it`);
       if (before.length && !m && !/stays beyond the limit|[Ww]ithout |[Ww]ith .* left at /.test(line)) bad.push(`limit ${l.id}: no comparison in "${line}"`);
       for (const q of r.audit.pairs.filter((x) => Math.abs(x.at - at) < 1e-9 && x.k === l.k && line.includes(`it is ${x.without}`))) if (l.hit({ ...less(q.key, at).s }, g)) bad.push(`limit ${l.id}: still crossed without ${q.key}`);
+      // with two treatments behind one limit, the mechanism that follows a value names its treatment
+      const parts = line.split(/(?=Without the |With [a-z ]+ left at )/).slice(1);
+      if (parts.length > 1) for (const part of parts) { const rest = part.replace(/^.*?at that minute\. ?/, '').replace(/ ?The hemopericardium had grown.*$/, ''); if (rest && !/^(With |In the simulator )/.test(rest)) bad.push(`limit ${l.id}: "${rest}" names no treatment`); }
       const grown = line.match(/hemopericardium had grown by (\d+) mL/);
       if (grown && Math.abs(+grown[1] - (full(at).pcd - g.pt0.pcdFluid)) > 0.5 + 1e-6) bad.push(`limit ${l.id}: effusion grew ${Math.round(full(at).pcd - g.pt0.pcdFluid)} mL, the review says ${grown[1]}`);
     }
@@ -314,6 +342,17 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
       }
       if ((m = note.match(/Lactate is ([\d.]+) mmol\/L and has not fallen/)) && !(+m[1] === end.s.lac && end.s.lac >= g.s0.lac)) bad.push(`note: ${m[0]}`);
       if ((m = note.match(/the loss has reached ([\d,]+) mL/)) && n(m[1]) !== end.s.bled) bad.push(`note: ${m[0]}`);
+    }
+    // an infusion running at takeover is named when nothing was added to it
+    const ran = DRUGS.filter((d) => g.pt0.drugs[d.id].rate > 0), said = r.notes.join(' ');
+    if (!keys.length && ran.length && !(ran.every((d) => new RegExp(`${d.name} was left at ${g.pt0.drugs[d.id].rate} `, 'i').test(said)) && /nothing was added during the case/.test(said))) bad.push(`note: ${said}`);
+    if (!keys.length && !ran.length && !/No treatment was given during the case/.test(said)) bad.push(`note: ${said}`);
+    if (keys.length && /No treatment was given|nothing was added/.test(said)) bad.push('note: a treatment was given');
+    if (ran.length && r.table.head.includes('Nothing given')) bad.push('table: "Nothing given" with an infusion running at takeover');
+    if (/restoring MAP and cardiac output/.test(said)) bad.push('note: restoring MAP and cardiac output');
+    if (g.end === 'lost') {
+      const m = r.text.match(/At a blood loss of ([\d,]+) mL( and a fluid removal of ([\d,]+) mL)? the stressed volume/), out = Math.round(g.pt.removed - g.removed0);
+      if (!m || n(m[1]) !== end.s.bled || (out >= 1) !== !!m[2] || (m[2] && n(m[3]) !== out)) bad.push(`verdict: ${r.text} (loss ${end.s.bled} mL, removal ${out} mL)`);
     }
     if (r.good !== (g.end === 'solved')) bad.push('verdict');
     if (/too little for a mechanism/.test(r.points.join(' '))) bad.push('fallback sentence');
@@ -355,7 +394,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   }
   { const g = replay('cardiogenic', [[0, drug('dobutamine', 5)]], { until: 5 }); stop(g);
     const r = review(g);
-    check('case cardiogenic: stopping early gives the stopped verdict and names what is not met', g.end === 'stopped' && /^Stopped at 5 min/.test(r.head) && !r.good && (/Not met/.test(r.text) || /has held for/.test(r.text)), `${r.head}. ${r.text}`); }
+    check('case cardiogenic: stopping early gives the stopped verdict and names what is not met', g.end === 'stopped' && /^Stopped at 5 min/.test(r.head) && !r.good && (/Not met/.test(r.text) || /has been met since/.test(r.text)), `${r.head}. ${r.text}`); }
   { const g = start('tamponade');
     check('case tamponade: drainage is refused before 10 min', !canAct(g, 'drain') && apply(g, act('drain')) === false && status(g).unlock.wait === 10);
     step(g, 10); check('case tamponade: drainage is possible from 10 min', canAct(g, 'drain') && status(g).unlock.wait === 0); }
@@ -393,12 +432,16 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   const EXTRA = {
     vasoplegia: [['nitroprusside with dobutamine', [[0, drug('nitroprusside', 0.5)], [0, drug('dobutamine', 5)]]], ['dobutamine with crystalloid', [[0, drug('dobutamine', 5)], [0, fluid]]],
       ['norepinephrine 0.05', [[0, drug('norepinephrine', 0.05)]]], ['norepinephrine from 20 min', [[20, drug('norepinephrine', 0.1)]]]],
-    tamponade: [['drain at 40 min', [[40, act('drain')]]], ['crystalloid 500 mL at 5 min, drain at 20 min', [[5, fluid], [20, act('drain')]]]],
-    cardiogenic: [['crystalloid, norepinephrine from 20 min', [[0, fluid], [20, drug('norepinephrine', 0.1)]]], ['crystalloid, dobutamine from 20 min', [[0, fluid], [20, drug('dobutamine', 5)]]]],
-    hemorrhage: [['control and red cells at 22.5 min', [[22.5, act('control')], [22.5, blood], [22.5, blood]]], ['control at 15 min, one unit', [[15, act('control')], [15, blood]]],
+    tamponade: [['drain at 40 min', [[40, act('drain')]]], ['crystalloid 500 mL at 5 min, drain at 20 min', [[5, fluid], [20, act('drain')]]],
+      ['drain at 10 min, phenylephrine from 12.5 min', [[10, act('drain')], [12.5, drug('phenylephrine', 100)]]], ['drain at 10 min, crystalloid at 12.5 min', [[10, act('drain')], [12.5, fluid]]],
+      ['norepinephrine with crystalloid, drain at 10 min', [[0, drug('norepinephrine', 0.1)], [0, fluid], [10, act('drain')]]]],
+    cardiogenic: [['crystalloid, norepinephrine from 20 min', [[0, fluid], [20, drug('norepinephrine', 0.1)]]], ['crystalloid, dobutamine from 20 min', [[0, fluid], [20, drug('dobutamine', 5)]]],
+      ['esmolol with norepinephrine', [[0, drug('esmolol', 50)], [0, drug('norepinephrine', 0.1)]]], ['phenylephrine with crystalloid', [[0, drug('phenylephrine', 100)], [0, fluid]]]],
+    hemorrhage: [['fluid removal 1000 mL/h with epinephrine', [[0, uf(1000)], [0, drug('epinephrine', 0.05)]]], ['control and red cells at 22.5 min', [[22.5, act('control')], [22.5, blood], [22.5, blood]]], ['control at 15 min, one unit', [[15, act('control')], [15, blood]]],
       ['norepinephrine and red cells, control at 15 min', [[0, drug('norepinephrine', 0.1)], [0, blood], [0, blood], [15, act('control')]]]],
     peIschemia: [['norepinephrine 0.05 with dobutamine', [[0, drug('norepinephrine', 0.05)], [0, drug('dobutamine', 5)]]]],
-    septicCM: [['norepinephrine stopped, dobutamine', [[0, drug('norepinephrine', 0)], [0, drug('dobutamine', 5)]]], ['norepinephrine stopped, vasopressin', [[0, drug('norepinephrine', 0)], [0, drug('vasopressin', 0.03)]]]],
+    septicCM: [['norepinephrine stopped, dobutamine', [[0, drug('norepinephrine', 0)], [0, drug('dobutamine', 5)]]], ['norepinephrine stopped, vasopressin', [[0, drug('norepinephrine', 0)], [0, drug('vasopressin', 0.03)]]],
+      ['norepinephrine 0.2, back to 0.1 at 10 min', [[0, drug('norepinephrine', 0.2)], [10, drug('norepinephrine', 0.1)]]], ['epinephrine with red cells', [[0, drug('epinephrine', 0.05)], [0, blood], [0, blood]]]],
   };
   const plans = (c) => {
     const m = menu(c), u = c.unlock, out = [['nothing', []], ...m.map(([name, plan]) => [name, plan])];
@@ -438,7 +481,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
       && PRESSORS.every((d) => at('vasoplegia', `${d} ${DRUG[d].typical}`).end === 'solved'), names('vasoplegia', ['solved']));
     check('case vasoplegia: 2 L of crystalloid or two units of red cells alone leave MAP below 65 mmHg', ['crystalloid 2 L', 'red cells 2 units'].every((x) => at('vasoplegia', x).end === 'time' && !met(at('vasoplegia', x), 'map')), `${tell(at('vasoplegia', 'crystalloid 2 L'))} | ${tell(at('vasoplegia', 'red cells 2 units'))}`);
     { const a = at('vasoplegia', 'dobutamine 5'), b = at('vasoplegia', 'nothing');
-      check('case vasoplegia: dobutamine alone lowers MAP and makes the LV ischemic, which its review states', status(a).s.map < status(b).s.map && a.pt.out.ischL < 0.9 && b.pt.out.ischL === 1 && says(a, /The LV is ischemic with the dobutamine/), `${tell(a)}, ischemia ${f2(a.pt.out.ischL)}`); }
+      check('case vasoplegia: dobutamine alone lowers MAP and makes the LV ischemic, which its review states', status(a).s.map < status(b).s.map && a.pt.out.ischL < 0.9 && b.pt.out.ischL === 1 && says(a, /In the simulator the LV is ischemic with the dobutamine/), `${tell(a)}, ischemia ${f2(a.pt.out.ischL)}`); }
 
     check('case tamponade: no plan reaches the goals without drainage', ended('tamponade', ['solved', 'recovered']).every((x) => !!at('tamponade', x).acts.drain) && ended('tamponade', ['solved']).length >= 10);
     check('case tamponade: untreated, the growing hemopericardium takes MAP and cardiac index past their limits', crossedAt(at('tamponade', 'nothing'), 'map') !== null && crossedAt(at('tamponade', 'nothing'), 'ci') !== null && says(at('tamponade', 'nothing'), /hemopericardium had grown by \d+ mL/), tell(at('tamponade', 'nothing')));
@@ -474,6 +517,43 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     { const g = at('septicCM', 'vasopressin 0.03'), s = status(g).s;
       check('case septicCM: vasopressin added raises MAP while ScvO2 falls and LV Ea/Ees rises', s.map > g.s0.map && s.scvo2 < g.s0.scvo2 && s.ea > g.s0.ea && g.end === 'time', tell(g)); }
     check('case septicCM: a liter of crystalloid leaves LV Ea/Ees and ScvO2 away from the goal', !met(at('septicCM', 'crystalloid 1 L'), 'ea') && !met(at('septicCM', 'crystalloid 1 L'), 'scvo2'));
+  }
+
+  // ---- the six sentences that the second critique found false, each on the plan that showed it ----
+  if (!only) {
+    const item = (g, re) => { const r = review(g); return (r.items.find((x) => re.test(x.label)) || { lines: [] }).lines.join(' '); };
+    { const a = item(at('tamponade', 'drain at 10 min, phenylephrine from 12.5 min'), /^Phenylephrine/), b = item(at('tamponade', 'drain at 10 min, crystalloid at 12.5 min'), /^Crystalloid/), u = item(at('tamponade', 'phenylephrine 100'), /^Phenylephrine/) + review(at('tamponade', 'phenylephrine 100')).limits.join(' ');
+      check('case tamponade: a treatment given after drainage is not explained by pericardial fluid, and the same treatment before drainage is', !/pericardial fluid/.test(a) && !/pericardial fluid/.test(b) && /The LV ejects a smaller stroke volume against the higher Ea/.test(a) && /filling is limited by pericardial fluid/.test(u), `${a} | ${b}`); }
+    { const a = item(at('tamponade', 'fluid removal 1000 mL/h, drain at 10 min'), /^Fluid removal/), b = item(at('tamponade', 'esmolol 50, drain at 10 min'), /^Esmolol/);
+      check('case tamponade: fluid removal or esmolol started before drainage is read at the minute before it as well', at('tamponade', 'fluid removal 1000 mL/h, drain at 10 min').end === 'solved' && /At 10 min, before drainage, MAP is \d+ mmHg with the fluid removal and \d+ mmHg without it/.test(a) && /At 10 min, before drainage, cardiac index is [\d.]+ L\/min\/m² with the esmolol and [\d.]+ L\/min\/m² without it/.test(b), `${a} | ${b}`); }
+    { const g = at('septicCM', 'nothing'), r = review(g), two = review(at('septicCM', 'norepinephrine stopped, dobutamine'));
+      check('case septicCM: with nothing added the review names the norepinephrine that was running, and the table has no "Nothing given" column', /Norepinephrine was left at 0\.1 µg\/kg\/min, and nothing was added during the case/.test(r.notes.join(' ')) && !/No treatment was given/.test(r.points.join(' ')) && two.table.head.includes('Nothing changed') && !two.table.head.includes('Nothing given'), `${r.notes.join(' ')} | ${two.table.head.join(', ')}`); }
+    { const g = at('vasoplegia', 'norepinephrine 0.1'), r = review(g), np = review(at('septicCM', 'dobutamine 5 with nitroprusside 0.5'));
+      check('case vasoplegia: the lactate note makes no statement on restoring MAP or cardiac output', g.end === 'solved' && /has not fallen\. Part of the lactate in sepsis is produced aerobically/.test(r.notes.join(' ')) && ![r, np].some((x) => /restoring|does not clear/.test(x.points.join(' '))), r.notes.join(' ')); }
+    { const g = at('hemorrhage', 'dobutamine 5, control at 15 min'), a = item(g, /^Dobutamine/), end = status(g).s;
+      check('case hemorrhage: dobutamine with hemostasis raises cardiac index through the heart rate, which its review gives with the stroke volume as a percentage', /Cardiac index is higher because the heart rate is \d+\/min against \d+\/min, and with a higher LV Ees the stroke volume is \d% larger/.test(a) && !/ejects a larger stroke volume/.test(a) && !met(g, 'vti'), `${a} (VTI ${end.vti})`); }
+    { const r = review(at('cardiogenic', 'esmolol with norepinephrine')), line = r.limits.find((x) => /^Mean LA pressure/.test(x)) || '', ci = r.limits.find((x) => /^Cardiac index/.test(x)) || '';
+      check('case cardiogenic: with esmolol and norepinephrine behind one limit, each mechanism names its treatment', (/esmolol/.test(line) ? /With the norepinephrine, MAP is higher because the systemic vascular resistance is higher/.test(line) : /Without the norepinephrine it is \d+ mmHg at that minute\. MAP is higher/.test(line)) && !/esmolol[^.]*\. MAP is higher/.test(line)
+        && /Without the esmolol it is [\d.]+ L\/min\/m² at that minute\. With the esmolol, cardiac index is lower because the heart rate is/.test(ci) && /Without the norepinephrine it is [\d.]+ L\/min\/m² at that minute\. With the norepinephrine, an LV with a low Ees ejects a smaller stroke volume/.test(ci), `${line} | ${ci}`); }
+    { const g = at('peIschemia', 'epinephrine 0.05'), u = at('peIschemia', 'nothing'), a = item(g, /^Epinephrine/);
+      check('case peIschemia: epinephrine ends at a lower lactate than no treatment, and its review gives the part produced through β2 stimulation', g.pt.out.lac < u.pt.out.lac - 1 && g.pt.out.lac > g.s0.lac && /It accounts for 0\.\d mmol\/L of the lactate of [\d.]+ mmol\/L at 60 min/.test(a) && !/Lactate rose/.test(a), `${f2(g.pt.out.lac)} against ${f2(u.pt.out.lac)}; ${a}`); }
+    { const short = replay('cardiogenic', [[0, drug('milrinone', 0.375)]], { until: 5 }); stop(short);
+      const a = review(short).items[0].lines[0], b = review(at('cardiogenic', 'milrinone 0.375')).items[0].lines[0];
+      check('case cardiogenic: the direct actions of milrinone are stated alike at 5 min and at 60 min', a === b && /^By its direct action milrinone raises LV and RV Ees and lowers the systemic vascular resistance and the pulmonary vascular resistance\.$/.test(a), `${a} | ${b}`); }
+    { const g = at('hemorrhage', 'fluid removal 1000 mL/h'), r = review(g);
+      check('case hemorrhage: a case lost with fluid removal running names the volume removed', g.end === 'lost' && /and a fluid removal of \d+ mL the stressed volume/.test(r.text) && !/fluid removal of/.test(review(at('hemorrhage', 'nothing')).text), r.text); }
+  }
+  { // the part of the lactate that β2 stimulation makes: the equation is linear in lactate, so the parts add
+    const inp = { deficit: 0.06, er: 0.5, co: 3.1, cvp: 15, beta2: 0.4, extra: 2 };
+    const whole = lactateStep(3.2, 7, inp), part = lactateStep(0.7, 7, { ...inp, part: 'beta2' }), rest = lactateStep(2.5, 7, { ...inp, beta2: 0 });
+    check('lactate: the part from β2 stimulation and the rest add up to the whole over a step', Math.abs(whole - part - rest) < 1e-12 && part > 0.7, `${whole} against ${part} + ${rest}`);
+    const pt = createPatient('septicCM'), k0 = Math.LN2 / O2.lacHalf; setDrug(pt, 'epinephrine', 0.05); let L = 0;
+    check('lactate: no part from β2 stimulation before epinephrine is given', pt.out.lacB2 === 0 && SHOCK.every((x) => createPatient(x.id).out.lacB2 === 0));
+    for (let t = 0; t < 60; t++) {       // each minute is integrated with the cardiac output, CVP and β2 level of the solve before it, as the simulator does
+      const k = k0 * Math.min(1.2, Math.sqrt(pt.r.hemo.CO / O2.coRef)) / (1 + Math.max(0, pt.r.hemo.RAP - 12) / 8), ss = k0 * O2.lacRef * 2.5 * pt.m.beta2 / k;
+      L = ss + (L - ss) * Math.exp(-k); advance(pt, 1);
+    }
+    check('lactate: the β2 part after an hour of epinephrine matches an integration made here, and is less than the lactate', Math.abs(pt.out.lacB2 - L) < 1e-9 && L > 0.3 && L < pt.out.lac, `${f2(pt.out.lacB2)} against ${f2(L)} of ${f2(pt.out.lac)}`);
   }
 
   { const g = start('hemorrhage'); for (let i = 0; i < 6; i++) step(g, 2.5, 2.5);
