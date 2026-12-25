@@ -80,7 +80,11 @@ export function initIcu() {
       t('Mitral E', `${f(s.E)} cm/s`, S.af ? 'mean of irregular beats' : 'peak early velocity'),
       t('Vp', `${f(s.Vp)} cm/s`, 'scaled from τ and EF'),
       t('Ejection fraction', `${f(s.EF * 100)}%`, `τ ${f(s.e.tauMs)} ms`),
+      t('Mean arterial pressure', `${f(s.o.MAP)} mmHg`, `${f(s.o.SBP)}/${f(s.o.DBP)} mmHg`),
+      t('Heart rate', `${f(s.o.HR)}/min`, S.af ? 'mean of irregular beats' : 'sinus rhythm'),
     ].join('');
+    const pt = PATIENTS.find((p) => p.id === S.pt);
+    $('#icu-pt-note').textContent = pt.ne ? `On norepinephrine at ${pt.ne} µg/kg/min.` : '';
   }
 
   // ---------- color M-mode ----------
