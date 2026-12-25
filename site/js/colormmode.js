@@ -223,3 +223,12 @@ export function nyquistLabels(g, { bar: { x, y, length } }, N) {
 
 // Atrial contraction starts while mitral velocity is still within 5% of E, so no separate early wave remains.
 export const wavesFused = (F) => F.U(F.tA) >= 0.95 * F.E;
+
+// Velocity whose share sets the Nyquist limit, cm/s: E, or the peak of the whole wave when E and A form one wave
+// (merged in the readout). F.E is then only the velocity at the start of atrial contraction.
+export function nyquistScale(F, merged) {
+  if (!merged) return F.E;
+  let peak = 0;
+  for (let t = F.t0; t < F.T; t += 0.001) peak = Math.max(peak, F.U(t));
+  return peak;
+}
