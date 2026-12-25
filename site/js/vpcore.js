@@ -13,7 +13,8 @@
 // overstates its preload independence when EF is preserved (Lin 2005, Vignon 2007).
 import { NORMAL } from './engine.js';
 import { GRADES, solveCond, readout, mapSetFor, MV_AREA } from './diastcore.js';
-import { presetById, INTERVENTIONS } from './presets.js';
+import { presetById, INTERVENTIONS, pvrFactor } from './presets.js';
+import { combine } from './pharm.js';
 
 export const VP = { tauN: 36, c0: 45, c1: 0.93, efBreak: 30 };
 export function vpFrom(tauMs, ef) {
@@ -43,11 +44,29 @@ export const epFactor = (ef) => 1 - EP.perPoint * Math.max(0, EP.efBreak - ef * 
 // Patients. Each runs on the Diastolic lab's solver (mitral orifice on, baroreflex set point at the patient's
 // own open-loop MAP), so E, the τ-scaled e′ and the volume steps are those of that lab.
 const lab = (id, extra = {}) => ({ ...presetById(id).params, mvArea: MV_AREA, ...extra });
+
+// The two septic patients are on norepinephrine. On the Simulator the baroreflex, referred to a normal set point,
+// holds the septic presets at a MAP of 64 to 69 mmHg. This solver takes the set point from the patient's own
+// open-loop MAP, so without a vasopressor the same presets ran at 47 and 38 mmHg (61/33 and 57/22), and with the
+// inotrope and volume removed the engine's coronary supply and demand rule made the LV of the vasoplegic patient
+// ischemic. Norepinephrine is the Shock lab's (pharm.js) at steady state: it raises SVR and, to a smaller degree,
+// Ees and PVR, and it recruits stressed volume. The rate is the lowest on that lab's 0.02 µg/kg/min step that gives
+// a MAP of 65 mmHg or more.
+export const NE_RATE = { septicCM: 0.12, vasoTau: 0.2 };
+export function onNorepinephrine(p, rate) {
+  const b = { ...NORMAL, ...p }, m = combine({ norepinephrine: rate });
+  return {
+    ...p, svr: b.svr * m.svr, lvEes: b.lvEes * m.ees, rvEes: b.rvEes * m.ees,
+    pvr: b.pvr * pvrFactor(b, m.pvr), vStressed: b.vStressed + m.vol,
+  };
+}
 export const PATIENTS = [
   { id: 'normal', label: 'Normal ventricle', params: GRADES[0].params },
-  { id: 'septicCM', label: 'Septic cardiomyopathy', params: lab('septicCM') },
+  { id: 'septicCM', label: 'Septic cardiomyopathy', ne: NE_RATE.septicCM,
+    params: onNorepinephrine(lab('septicCM'), NE_RATE.septicCM) },
   { id: 'hfref', label: 'Dilated cardiomyopathy (HFrEF)', params: lab('hfref') },
-  { id: 'vasoTau', label: 'Septic vasoplegia with slow relaxation', params: lab('vasoplegia', { tau: 0.06 }) },
+  { id: 'vasoTau', label: 'Septic vasoplegia with slow relaxation', ne: NE_RATE.vasoTau,
+    params: onNorepinephrine(lab('vasoplegia', { tau: 0.06 }), NE_RATE.vasoTau) },
   { id: 'g3', label: 'Restrictive filling, preserved EF (grade III)', params: GRADES[3].params },
 ];
 export const patientById = (id) => PATIENTS.find((p) => p.id === id);

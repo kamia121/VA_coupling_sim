@@ -11,8 +11,10 @@ permissions:
   pages: write
   id-token: write
 
+# One group per ref. With a single group for every run, a check that started on any pull request
+# cancelled a test and deploy run in progress on main, and the merged change was not deployed.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
