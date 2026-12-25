@@ -2151,6 +2151,17 @@ export const REFS = [
   "pages": "433-40",
   "pmid": "11868048",
   "doi": "10.1067/mhj.2002.119893"
+ },
+ {
+  "key": "kline2019",
+  "authors": "Kline JA, Puskarich MA, Jones AE, Mastouri RA, Hall CL, Perkins A, Gundert EE, Lahm T",
+  "title": "Inhaled nitric oxide to treat intermediate risk pulmonary embolism: a multicenter randomized controlled trial",
+  "journal": "Nitric Oxide",
+  "year": 2019,
+  "volume": "84",
+  "pages": "60-68",
+  "pmid": "30633959",
+  "doi": "10.1016/j.niox.2019.01.006"
  }];
 
 export const REF_INDEX = Object.fromEntries(REFS.map((r) => [r.key, r]));

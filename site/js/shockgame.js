@@ -44,19 +44,19 @@ const list = (a) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} 
 const names = (ids) => list(ids.map((id) => DRUG[id].name.toLowerCase()));
 
 const G = {
-  map: { id: 'map', label: 'MAP at least 65 mmHg', ok: (s) => s.map >= 65, now: (s) => val('map', s.map) },
-  ci: { id: 'ci', label: 'Cardiac index at least 2.2 L/min/m²', ok: (s) => s.ci >= 2.2, now: (s) => num('ci', s.ci) },
-  scvo2: { id: 'scvo2', label: 'ScvO₂ at least 70%', ok: (s) => s.scvo2 >= 70, now: (s) => val('scvo2', s.scvo2) },
-  ea: { id: 'ea', label: 'LV Ea/Ees no higher than 1.36', ok: (s) => s.ea <= 1.36, now: (s) => num('ea', s.ea) },
-  drain: { id: 'drain', label: 'Pericardial fluid drained', ok: (s, g) => !!g.acts.drain, now: (s, g) => (g.acts.drain ? 'drained' : 'not yet') },
-  bleed: { id: 'bleed', label: 'Bleeding controlled', ok: (s, g) => g.pt.bleed === 0, now: (s, g) => (g.pt.bleed ? `${g.pt.bleed} mL/min` : 'controlled') },
-  lac: { id: 'lac', label: 'Lactate lower than at takeover', ok: (s, g) => s.lac < g.s0.lac, now: (s, g) => `${num('lac', s.lac)}, was ${num('lac', g.s0.lac)}` },
+  map: { id: 'map', label: 'MAP at least 65 mmHg', short: 'MAP ≥ 65', ok: (s) => s.map >= 65, now: (s) => val('map', s.map) },
+  ci: { id: 'ci', label: 'Cardiac index at least 2.2 L/min/m²', short: 'CI ≥ 2.2', ok: (s) => s.ci >= 2.2, now: (s) => num('ci', s.ci) },
+  scvo2: { id: 'scvo2', label: 'ScvO₂ at least 70%', short: 'ScvO₂ ≥ 70%', ok: (s) => s.scvo2 >= 70, now: (s) => val('scvo2', s.scvo2) },
+  ea: { id: 'ea', label: 'LV Ea/Ees no higher than 1.36', short: 'LV Ea/Ees ≤ 1.36', ok: (s) => s.ea <= 1.36, now: (s) => num('ea', s.ea) },
+  drain: { id: 'drain', label: 'Pericardial fluid drained', short: 'Drained', ok: (s, g) => !!g.acts.drain, now: (s, g) => (g.acts.drain ? 'drained' : 'not yet') },
+  bleed: { id: 'bleed', label: 'Bleeding controlled', short: 'Bleeding controlled', ok: (s, g) => g.pt.bleed === 0, now: (s, g) => (g.pt.bleed ? `${g.pt.bleed} mL/min` : 'controlled') },
+  lac: { id: 'lac', label: 'Lactate lower than at takeover', short: 'Lactate lower', ok: (s, g) => s.lac < g.s0.lac, now: (s, g) => `${num('lac', s.lac)}, was ${num('lac', g.s0.lac)}` },
 };
 const L = {
-  ci: { id: 'ci', label: 'Cardiac index below 1.5 L/min/m²', hit: (s) => s.ci < 1.5, now: (s) => num('ci', s.ci) },
-  lap: { id: 'lap', label: 'Mean LA pressure above 25 mmHg', hit: (s) => s.lap > 25, now: (s) => val('lap', s.lap) },
-  map: { id: 'map', label: 'MAP below 65 mmHg', hit: (s) => s.map < 65, now: (s) => val('map', s.map) },
-  loss: { id: 'loss', label: 'Blood loss above 1.5 L', hit: (s) => s.bled > 1500, now: (s) => `${big(s.bled)} mL` },
+  ci: { id: 'ci', label: 'Cardiac index below 1.5 L/min/m²', short: 'CI < 1.5', hit: (s) => s.ci < 1.5, now: (s) => num('ci', s.ci) },
+  lap: { id: 'lap', label: 'Mean LA pressure above 25 mmHg', short: 'LAP > 25', hit: (s) => s.lap > 25, now: (s) => val('lap', s.lap) },
+  map: { id: 'map', label: 'MAP below 65 mmHg', short: 'MAP < 65', hit: (s) => s.map < 65, now: (s) => val('map', s.map) },
+  loss: { id: 'loss', label: 'Blood loss above 1.5 L', short: 'Loss > 1.5 L', hit: (s) => s.bled > 1500, now: (s) => `${big(s.bled)} mL` },
 };
 
 const run = (pt, minutes) => { for (let t = 0; t < minutes; t += 5) advance(pt, Math.min(5, minutes - t)); };
@@ -186,8 +186,8 @@ export function apply(g, ev) {
 // Where the patient stands now.
 export function status(g) {
   const s = shown(g.pt.out, g.pt), t = g.pt.t, u = g.c.unlock;
-  const goals = g.c.goals.map((x) => ({ id: x.id, label: x.label, met: !!x.ok(s, g), now: x.now(s, g) }));
-  const limits = g.c.limits.map((x) => ({ id: x.id, label: x.label, at: x.id in g.crossed ? g.crossed[x.id].t : null, now: x.now(s, g) }));
+  const goals = g.c.goals.map((x) => ({ id: x.id, label: x.label, short: x.short, met: !!x.ok(s, g), now: x.now(s, g) }));
+  const limits = g.c.limits.map((x) => ({ id: x.id, label: x.label, short: x.short, at: x.id in g.crossed ? g.crossed[x.id].t : null, now: x.now(s, g) }));
   const atGoal = goals.every((x) => x.met), clean = limits.every((x) => x.at === null);
   return { s, t, left: BUDGET - t, goals, limits, atGoal, clean, held: atGoal && g.heldFrom !== null ? t - g.heldFrom : 0,
     over: g.over, end: g.end, solved: g.end === 'solved',
@@ -199,6 +199,8 @@ function facts(g) {
   const pt = g.pt, st = status(g);
   return { id: g.c.id, s0: g.s0, s: st.s, t: pt.t, ...treatments(g), rate: (id) => pt.drugs[id].rate, ce: (id) => pt.drugs[id].ce,
     drained: !!g.acts.drain, controlled: g.acts.control ? g.acts.control[0] : null, bleeding: pt.bleed > 0,
+    // the last crystalloid bolus has run in and a further 15 minutes have passed, so its lasting effect shows
+    settled: (() => { const last = g.events.filter((e) => e.k === 'give' && e.kind === 'crystalloid').pop(); return !!last && pt.t - last.t >= FLUIDS.crystalloid.over + 15 - 1e-9; })(),
     crossed: g.crossed, atGoal: st.atGoal, clean: st.clean, end: g.end, heldFrom: g.heldFrom, st };
 }
 const up = (f, k, by) => f.s[k] - f.s0[k] >= by - 1e-9;
@@ -227,7 +229,7 @@ const POINTS = {
       out.push(`${cap(went(f, 'map'))} on ${pressorNames(f)}. Arteriolar tone is low in this patient, and a vasopressor raises the systemic vascular resistance, which sets MAP for a given flow.${
         f.s.ci >= 2.2 ? ` ${f.s.ci === f.s0.ci ? `Cardiac index stayed at ${val('ci', f.s.ci)}` : `Cardiac index is ${val('ci', f.s.ci)}, against ${num('ci', f.s0.ci)} at takeover`}, as an LV with a normal Ees holds its output against the higher arterial load.` : ''}`);
     }
-    if (f.cryst && !anyPressor(f) && !f.atGoal && f.s.map - f.s0.map <= 8) out.push(`After ${mL(f.cryst)} of crystalloid MAP is ${val('map', f.s.map)}, against ${num('map', f.s0.map)} at takeover. ${LEAK}, so the gain in stressed volume and in MAP is small and does not last.`);
+    if (f.cryst && !anyPressor(f) && !f.atGoal && f.s.map - f.s0.map <= 8) out.push(`After ${mL(f.cryst)} of crystalloid MAP is ${val('map', f.s.map)}, against ${num('map', f.s0.map)} at takeover. ${LEAK}, so the gain in stressed volume and in MAP is small${f.settled ? ' and does not last' : ''}.`);
     if (f.inotropes.length && !anyPressor(f) && f.s.map <= f.s0.map) out.push(`MAP is ${val('map', f.s.map)} on ${names(f.inotropes)}, against ${num('map', f.s0.map)} at takeover. An inodilator lowers the systemic vascular resistance, which is already low in this patient, and cardiac index was ${val('ci', f.s0.ci)} before it was given.`);
     out.push(...epiLactate(f));
     if (f.atGoal && !f.epi && f.s.lac >= f.s0.lac) out.push(`Lactate is ${val('lac', f.s.lac)} and has not fallen. ${SEPSIS_LAC}`);
@@ -318,7 +320,9 @@ export function review(g) {
   const keys = [...new Set([...c.goals, ...c.limits].map((x) => x.id).filter((k) => k in U))];
   for (const k of ['map', 'ci']) if (!keys.includes(k)) keys.push(k);
   const rows = keys.map((k) => [cap(U[k][0]), val(k, f.s0[k]), val(k, f.s[k])]);
-  return { head, text, good: g.end === 'solved', rows, points: POINTS[c.id](f), path: c.ref.text(c.ref.end), t: f.t };
+  const points = POINTS[c.id](f);
+  if (!points.length) points.push(g.events.length ? 'The treatments given moved the displayed values too little for a mechanism to be named.' : 'No treatment was given during the case.');
+  return { head, text, good: g.end === 'solved', rows, points, path: c.ref.text(c.ref.end), t: f.t };
 }
 
 // Replay a list of [minute, treatment] pairs on a fresh case, as the tests and the reference paths do.

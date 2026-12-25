@@ -1,9 +1,11 @@
 // Shock lab page: accelerated clock, bedside monitor, infusions and fluids, four-interface panel,
-// live PV loops, trends, and the flow–congestion (Forrester–Kenny) diagram.
+// live PV loops, trends, the flow–congestion (Forrester–Kenny) diagram, and the cases (a patient with
+// goals, limits and a time budget, judged by shockgame.js).
 import { ecgWave } from './ecgwave.js';
 import { simulate, couplingLines } from './engine.js';
 import { DRUGS, DRUG, FLUIDS } from './pharm.js';
 import { SHOCK, SHOCK_BY, createPatient, advance, setDrug, give, setBleed, setUF, action, interfaces } from './shockcore.js';
+import { CASES, CASE_BY, BUDGET, HOLD, start as startCase, step as stepCase, stop as stopCase, apply as applyCase, canAct, status as caseStatus, review as caseReview } from './shockgame.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
 import { addExport, header, even } from './export.js';
 import { floatWindow } from './float.js';
@@ -16,6 +18,7 @@ const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const NORM = simulate({});
 
 const st = { id: 'normal', speed: 1, running: false, timer: null, busy: false, pt: null, start: null, beat: null, t0: performance.now(), showPA: false,
+  game: null,                               // the case being played, or null in free practice
   sweep: null, scale: { abp: 0, cvp: 0, pa: 0 },
   win: window.innerWidth < 600 ? 3 : 6 };   // a phone shows 3 s so the waves are wide enough to read
 const KEYS = ['ecg', 'abp', 'cvp', 'pa'];
@@ -184,7 +187,7 @@ function shockBar(o) {
     `<div class="tile${bad(o) ? ' off' : ''}"><div class="tile-v">${v(o)}</div><div class="tile-k">${k} <span>${sub(o)}</span></div></div>`).join('');
   $('#clock2').textContent = hm(st.pt.t);
   const on = DRUGS.filter((d) => st.pt.drugs[d.id].rate > 0).map((d) => `${d.name} ${st.pt.drugs[d.id].rate}`);
-  $('#shock-note').textContent = `${st.pt.sc.label}${on.length ? ' · ' + on.join(', ') : ''}${st.pt.bleed ? ` · bleeding ${st.pt.bleed} mL/min` : ''}`;
+  $('#shock-note').textContent = `${st.game ? st.game.c.title : st.pt.sc.label}${on.length ? ' · ' + on.join(', ') : ''}${st.pt.bleed ? ` · bleeding ${st.pt.bleed} mL/min` : ''}`;
 }
 
 // ---------- clock ----------
@@ -193,9 +196,25 @@ function hm(t) { const m = Math.round(t); return `${Math.floor(m / 60)}:${String
 function tick() {
   if (st.busy) return;
   st.busy = true;
-  advance(st.pt, (TICK / 1000) * MIN_PER_S * st.speed);
-  refresh();
+  pass((TICK / 1000) * MIN_PER_S * st.speed, true);
   st.busy = false;
+}
+// Let dt simulated minutes pass. A case judges its goals and limits on the way and can end.
+function pass(dt, oneStep) {
+  if (st.game) { if (st.game.over) return; stepCase(st.game, dt, oneStep ? dt : 1); }
+  else advance(st.pt, dt);
+  refresh();
+  if (st.game && st.game.over) endCase();
+}
+// Every treatment goes through here, so that a case records it and applies its own rules.
+function treat(ev) {
+  if (st.game) { if (!applyCase(st.game, ev)) return false; }
+  else if (ev.k === 'drug') setDrug(st.pt, ev.id, ev.rate);
+  else if (ev.k === 'give') give(st.pt, ev.kind);
+  else if (ev.k === 'uf') setUF(st.pt, ev.v);
+  else if (ev.k === 'act') { action(st.pt, ev.id); advance(st.pt, 0.01); }
+  else if (ev.k === 'bleed') setBleed(st.pt, ev.v);
+  return true;
 }
 function setRunning(on) {
   st.running = on;
@@ -204,20 +223,128 @@ function setRunning(on) {
   for (const b of [$('#play'), $('#play2')]) { b.textContent = on ? '❚❚ Pause' : '▶ Run'; b.setAttribute('aria-pressed', String(on)); }
 }
 
-function load(id) {
-  st.id = SHOCK_BY[id] ? id : 'normal';
-  st.pt = createPatient(st.id);
+// Put a patient on the page: a free-practice patient, or the patient of a case at takeover.
+function show(pt, game) {
+  st.pt = pt; st.game = game;
   st.scale = { abp: 0, cvp: 0, pa: 0 };
   st.start = st.pt.r;
   $('#scn').value = st.id;
   $('#scn-text').innerHTML = `<p>${st.pt.sc.text}</p>`;
+  $('#scn-text').hidden = !!game;
   const acts = st.pt.sc.actions || [];
-  $('#acts').innerHTML = acts.map(([a, t]) => `<button type="button" class="give" data-act="${a}">${t}</button>`).join('');
+  $('#acts').innerHTML = acts.map(([a, t]) => `<button type="button" class="give" data-act="${a}">${t}<small hidden></small></button>`).join('');
   $('#acts').hidden = !acts.length;
   $('#bleed').value = st.pt.bleed; $('#uf').value = 0;
+  $('#bleed').disabled = !!game;            // the bleeding rate belongs to the case
+  lock(false);
   syncDrugInputs();
-  history.replaceState(null, '', `#scenario=${st.id}`);
+  history.replaceState(null, '', game ? `#case=${st.id}` : `#scenario=${st.id}`);
+  caseStrip(); caseCard();
   refresh();
+}
+function load(id) {
+  st.id = SHOCK_BY[id] ? id : 'normal';
+  show(createPatient(st.id), null);
+}
+function loadCase(id) {
+  if (!CASE_BY[id]) return load(id);
+  setRunning(false);
+  st.id = id;
+  const g = startCase(id);
+  show(g.pt, g);
+}
+
+// ---------- cases ----------
+const STORE = 'vac-shock-cases';       // { caseId: fewest minutes in which it was solved }
+function solvedTimes() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }
+function saveSolved(id, minutes) {
+  try { const p = solvedTimes(); if (!(id in p) || minutes < p[id]) { p[id] = minutes; localStorage.setItem(STORE, JSON.stringify(p)); } } catch (e) { /* storage is not available */ }
+}
+// While a finished case is on the page, the clock and the treatments are closed.
+function lock(on) {
+  for (const sel of ['#play', '#play2', '#step']) $(sel).disabled = on;
+  const side = $('.shock-side'); if (side) side.inert = on;
+  side?.classList.toggle('sc-locked', on);
+}
+function caseStrip() {
+  const done = solvedTimes(), cur = st.game ? st.game.c.id : null;
+  $('#sc-strip').innerHTML = CASES.map((c, i) => `<button type="button" class="give" data-case="${c.id}" aria-pressed="${c.id === cur}"><span class="sc-n">Case ${i + 1}</span>${c.title}<small${c.id in done ? ' class="sc-done"' : ''}>${c.id in done ? `✓ Solved in ${done[c.id]} min` : 'Not solved yet'}</small></button>`).join('');
+}
+// The fixed part of the case card: the story and the frame for goals, limits and the clock.
+function caseCard() {
+  const box = $('#sc-card'), g = st.game;
+  box.hidden = !g;
+  $('#sc-chips').hidden = !g;
+  if (!g) { box.innerHTML = ''; return; }
+  const n = CASES.indexOf(g.c) + 1;
+  box.innerHTML = `<h3 id="sc-title" tabindex="-1">Case ${n} of ${CASES.length}. ${g.c.title}</h3>
+    <p class="sc-story">${g.c.story(g.s0)}</p>
+    <div class="sc-cols">
+      <div><p class="k">Goals, each held for ${HOLD} minutes</p><ul class="sc-list" id="sc-goals"></ul></div>
+      ${g.c.limits.length ? '<div><p class="k">Limits</p><ul class="sc-list" id="sc-limits"></ul></div>' : ''}
+    </div>
+    <p class="sc-clock" id="sc-clock" aria-live="off"></p>
+    <div class="sc-btns" id="sc-live-btns"><button type="button" class="btn" data-sc="stop">Stop and review</button><button type="button" class="btn" data-sc="free">Leave the case</button></div>
+    <div class="sc-review" id="sc-review" aria-live="polite" hidden></div>`;
+  caseLive();
+}
+// The part of the case that changes with the clock: goals, limits, time left and the bedside action.
+function caseLive() {
+  const g = st.game; if (!g) return;
+  const s = caseStatus(g), left = Math.max(0, Math.ceil(s.left - 1e-6));
+  const mark = (x) => `<span class="sc-mark" aria-hidden="true">${x}</span>`;
+  $('#sc-goals').innerHTML = s.goals.map((x) => `<li class="${x.met ? 'met' : ''}">${mark(x.met ? '✓' : '○')}<span>${x.label}<span class="sr"> ${x.met ? '(met)' : '(not met)'}</span></span><span class="sc-now">now ${x.now}</span></li>`).join('');
+  const lim = $('#sc-limits');
+  if (lim) lim.innerHTML = s.limits.map((x) => `<li class="${x.at !== null ? 'crossed' : ''}">${mark(x.at !== null ? '✕' : '·')}<span>${x.label}</span><span class="sc-now">${x.at !== null ? `crossed at ${Math.round(x.at)} min` : `now ${x.now}`}</span></li>`).join('');
+  const held = Math.min(HOLD, Math.floor(s.held + 1e-6)), u = s.unlock;
+  const waitText = u && !u.done && u.wait > 0 ? `${u.text.wait} ${Math.ceil(u.wait - 1e-6)} min.` : u && !u.done ? u.text.ready : '';
+  if (!g.over) {
+    $('#sc-clock').innerHTML = `<span><b>${left} min</b> left of ${BUDGET}</span><span class="sc-hold" role="img" aria-label="Goals held for ${held} of ${HOLD} minutes"><span style="width:${(100 * Math.min(1, s.held / HOLD)).toFixed(0)}%"></span></span><span>${s.atGoal ? `Every goal met, held ${held} of ${HOLD} min` : 'Not every goal is met'}</span>${waitText ? `<span class="sc-wait">${waitText}</span>` : ''}`;
+  }
+  $('#sc-chips').innerHTML = `<span class="sc-chip">${g.over ? 'Case ended' : `${left} min left`}</span>${
+    s.goals.map((x) => `<span class="sc-chip ${x.met ? 'met' : ''}">${x.met ? '✓' : '○'} ${x.short}</span>`).join('')}${
+    s.limits.filter((x) => x.at !== null).map((x) => `<span class="sc-chip crossed">✕ ${x.short}</span>`).join('')}${
+    !g.over && s.atGoal ? `<span class="sc-chip met">held ${held}/${HOLD} min</span>` : ''}${!g.over && waitText ? `<span class="sc-chip">${waitText}</span>` : ''}`;
+  if (u) {
+    const b = $(`#acts button[data-act="${u.act}"]`);
+    if (b) {
+      const closed = g.over || u.done || !canAct(g, u.act), sm = b.querySelector('small');
+      b.disabled = closed;
+      sm.hidden = !(u.done || u.wait > 0);
+      sm.textContent = u.done ? 'done' : u.wait > 0 ? `possible in ${Math.ceil(u.wait - 1e-6)} min` : '';
+    }
+  }
+}
+function endCase() {
+  const g = st.game; if (!g || !g.over) return;
+  setRunning(false); lock(true);
+  if (g.end === 'solved') { saveSolved(g.c.id, Math.round(g.pt.t)); caseStrip(); }
+  const r = caseReview(g), next = CASES[(CASES.indexOf(g.c) + 1) % CASES.length];
+  $('#sc-live-btns').hidden = true; $('#sc-clock').hidden = true;
+  const box = $('#sc-review');
+  box.hidden = false;
+  box.innerHTML = `<div class="interp wd-verdict ${r.good ? 'good' : 'bad'}"><p><b>${r.head}.</b> ${r.text}</p></div>
+    <div class="table-wrap"><table class="data metrics sc-table"><thead><tr><th scope="col"></th><th scope="col" class="num">At takeover</th><th scope="col" class="num">At ${Math.round(r.t)} min</th></tr></thead>
+      <tbody>${r.rows.map(([k, a, b]) => `<tr><td>${k}</td><td class="num">${a}</td><td class="num cur">${b}</td></tr>`).join('')}</tbody></table></div>
+    <p class="k">What the treatments did</p>
+    <ul class="sc-points">${r.points.map((t) => `<li>${t}</li>`).join('')}</ul>
+    <p class="k">One path to the goal</p>
+    <p class="sc-path">${r.path}</p>
+    <div class="sc-btns"><button type="button" class="btn primary" data-sc="again">Play this case again</button><button type="button" class="btn" data-sc="next" data-id="${next.id}">Next case</button><button type="button" class="btn" data-sc="free">Continue without the rules</button></div>`;
+  caseLive();
+  const title = $('#sc-title');
+  title.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  title.focus({ preventScroll: true });
+}
+// Leave the case and keep the patient as it is now, with the clock and the treatments open again.
+function freeFromCase() {
+  if (!st.game) return;
+  st.game = null;
+  $('#bleed').disabled = false; lock(false);
+  for (const b of document.querySelectorAll('#acts button')) { b.disabled = false; b.querySelector('small').hidden = true; }
+  $('#scn-text').hidden = false;
+  history.replaceState(null, '', `#scenario=${st.id}`);
+  caseStrip(); caseCard(); refresh();
 }
 
 // ---------- panels ----------
@@ -232,12 +359,12 @@ function drugPanel() {
     </div>`).join('')}</fieldset>`).join('');
   $('#drugs').addEventListener('change', (e) => {
     const inp = e.target.closest('input'); if (!inp) return;
-    setDrug(st.pt, inp.id.slice(2), inp.value); syncDrugInputs(); logPanel(); drugLevels();
+    treat({ k: 'drug', id: inp.id.slice(2), rate: +inp.value || 0 }); syncDrugInputs(); logPanel(); drugLevels();
   });
   $('#drugs').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.typ) setDrug(st.pt, b.dataset.typ, DRUG[b.dataset.typ].typical);
-    if (b.dataset.stop) setDrug(st.pt, b.dataset.stop, 0);
+    if (b.dataset.typ) treat({ k: 'drug', id: b.dataset.typ, rate: DRUG[b.dataset.typ].typical });
+    if (b.dataset.stop) treat({ k: 'drug', id: b.dataset.stop, rate: 0 });
     syncDrugInputs(); logPanel(); drugLevels();
   });
 }
@@ -317,6 +444,7 @@ const TRENDS = [
 ];
 function drawTrends() {
   const h = st.pt.hist, tmax = Math.max(30, Math.ceil(h[h.length - 1].t / 30) * 30);
+  const tmin = Math.min(0, Math.floor(h[0].t / 10) * 10);     // a case keeps the minutes before takeover as negative time
   for (const [k, label, line] of TRENDS) {
     const svg = document.getElementById('tr-' + k);
     const vals = h.map((p) => p[k]);
@@ -325,9 +453,9 @@ function drawTrends() {
     const ymin = Math.max(0, Math.floor((lo - pad) / 5) * 5), ymax = Math.ceil((hi + pad) / 5) * 5;
     drawPlot(svg, {
       width: 320, height: 170, xTicks: 4, yTicks: 4, title: label,
-      x: { min: 0, max: tmax, label: 'Minutes' }, y: { min: ymin, max: ymax === ymin ? ymin + 5 : ymax, label },
+      x: { min: tmin, max: tmax, label: tmin < 0 ? 'Minutes from takeover' : 'Minutes' }, y: { min: ymin, max: ymax === ymin ? ymin + 5 : ymax, label },
       series: [
-        ...(line != null ? [{ points: [[0, line], [tmax, line]], color: 'var(--flag)', width: 1, dash: '3 3' }] : []),
+        ...(line != null ? [{ points: [[tmin, line], [tmax, line]], color: 'var(--flag)', width: 1, dash: '3 3' }] : []),
         { points: h.map((p) => [p.t, p[k]]), color: 'var(--series-current)', width: 2 },
       ],
     });
@@ -369,7 +497,7 @@ function refresh() {
   const o = st.pt.out;
   buildBeat();
   $('#clock').textContent = hm(st.pt.t);
-  shockBar(o); interfacePanel(o); numbers(o); drugLevels(); drawLoops(); drawTrends(); drawFK(); logPanel();
+  shockBar(o); interfacePanel(o); numbers(o); drugLevels(); drawLoops(); drawTrends(); drawFK(); logPanel(); caseLive();
   if (reduce) { drawMonitor(0); drawMiniMonitor(0); }
 }
 
@@ -401,12 +529,25 @@ function monitorSpec() {
 export function initShock() {
   $('#scn').innerHTML = SHOCK.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
   $('#scn').addEventListener('change', () => { setRunning(false); load($('#scn').value); });
+  $('#sc-strip').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-case]'); if (!b) return;
+    loadCase(b.dataset.case);
+    const title = $('#sc-title'), box = title.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight * 0.6) title.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  });
+  $('#sc-card').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-sc]'); if (!b || !st.game) return;
+    if (b.dataset.sc === 'stop') { stopCase(st.game); endCase(); }
+    else if (b.dataset.sc === 'again') loadCase(st.game.c.id);
+    else if (b.dataset.sc === 'next') { loadCase(b.dataset.id); $('#sc-title').scrollIntoView({ block: 'start' }); }
+    else if (b.dataset.sc === 'free') freeFromCase();
+  });
   $('#play').addEventListener('click', () => setRunning(!st.running));
   $('#play2').addEventListener('click', () => setRunning(!st.running));
   fw = floatWindow({ anchor: $('.mon-bed'), title: 'Bedside monitor', key: 'shock' });
   fw.onShow(() => drawMiniMonitor(performance.now()));
-  $('#step').addEventListener('click', () => { advance(st.pt, 5); refresh(); });
-  $('#reset').addEventListener('click', () => { setRunning(false); load(st.id); });
+  $('#step').addEventListener('click', () => pass(5));
+  $('#reset').addEventListener('click', () => { setRunning(false); if (st.game) loadCase(st.game.c.id); else load(st.id); });
   $('#speed').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     st.speed = +b.dataset.v;
@@ -423,19 +564,22 @@ export function initShock() {
   drugPanel();
   $('#fluids').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-fluid]'); if (!b) return;
-    give(st.pt, b.dataset.fluid); refresh();
+    treat({ k: 'give', kind: b.dataset.fluid }); refresh();
   });
-  $('#acts').addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (!b) return; action(st.pt, b.dataset.act); advance(st.pt, 0.01); refresh(); });
-  $('#bleed').addEventListener('change', () => { setBleed(st.pt, +$('#bleed').value || 0); refresh(); });
-  $('#uf').addEventListener('change', () => { setUF(st.pt, +$('#uf').value || 0); refresh(); });
+  $('#acts').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    if (treat({ k: 'act', id: b.dataset.act })) { $('#bleed').value = st.pt.bleed; refresh(); if (st.game && st.game.over) endCase(); }
+  });
+  $('#bleed').addEventListener('change', () => { treat({ k: 'bleed', v: +$('#bleed').value || 0 }); refresh(); });
+  $('#uf').addEventListener('change', () => { treat({ k: 'uf', v: +$('#uf').value || 0 }); refresh(); });
   $('#fluids').insertAdjacentHTML('afterbegin', Object.entries(FLUIDS).map(([k, f]) => `<button type="button" class="give" data-fluid="${k}">${f.name}<small>over ${f.over} min</small></button>`).join(''));
   addExport($('#mon').parentElement, monitorSpec);
-  const m = /scenario=([\w]+)/.exec(location.hash);
-  load(m ? m[1] : 'normal');
+  const m = /scenario=([\w]+)/.exec(location.hash), mc = /case=([\w]+)/.exec(location.hash);
+  if (mc && CASE_BY[mc[1]]) loadCase(mc[1]); else load(m ? m[1] : 'normal');
   if (!reduce) requestAnimationFrame(frame); else drawMonitor(0);
   let rt;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => refresh(), 200); });
   document.addEventListener('themechange', () => refresh());
 }
 
-export const _shock = { st, tick, load };
+export const _shock = { st, tick, load, loadCase, pass, treat };

@@ -166,6 +166,8 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   const crossedAt = (g, id) => status(g).limits.find((l) => l.id === id).at;
   const met = (g, id) => status(g).goals.find((x) => x.id === id).met;
   const says = (g, re) => review(g).points.some((t) => re.test(t));
+  // the review names a mechanism, and has not fallen back to its two neutral sentences
+  const named = (g) => !review(g).points.some((t) => /too little for a mechanism|No treatment was given/.test(t));
 
   check('cases: six patients of the lab, each with goals and a reference path', CASES.length === 6 && CASES.every((c) => c.goals.length >= 2 && c.ref.plan.length >= 1 && SHOCK.some((s) => s.id === c.id)));
   // the values each story quotes at takeover
@@ -178,10 +180,11 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     check(`case ${c.id}: a change of the bleeding rate is refused`, apply(g0, { k: 'bleed', v: 0 }) === false);
     const g = play(c.id, []);
     check(`case ${c.id}: untreated, the goals are not met when the ${BUDGET} min end`, g.end === 'time' && !status(g).atGoal && Math.abs(elapsed(g) - BUDGET) < 1e-6, tell(g));
+    check(`case ${c.id}: the untreated review says so or states what the values did`, review(g).points.length >= 1 && (c.id === 'hemorrhage' || c.id === 'tamponade' || /No treatment was given/.test(review(g).points[0])), review(g).points[0]);
     const r = play(c.id, c.ref.plan), s = status(r).s;
     check(`case ${c.id}: the reference path holds every goal for ${HOLD} min with no limit crossed`, r.end === 'solved' && status(r).clean, tell(r));
     check(`case ${c.id}: the reference path ends at the values its text quotes`, Object.entries(c.ref.end).every(([k, v]) => s[k] === v), JSON.stringify(s));
-    check(`case ${c.id}: review of the reference path is the good verdict with at least one mechanism`, review(r).good && review(r).points.length >= 1 && review(r).path === c.ref.text(c.ref.end));
+    check(`case ${c.id}: review of the reference path is the good verdict with at least one mechanism`, review(r).good && named(r) && review(r).path === c.ref.text(c.ref.end));
   }
 
   { const g = play('vasoplegia', [[0, fluid], [15, fluid], [30, fluid], [45, fluid]]);
@@ -238,6 +241,26 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     const r = review(g);
     check('case cardiogenic: stopping early gives the stopped verdict and names what is not met', g.end === 'stopped' && /^Stopped at 5 min/.test(r.head) && !r.good && (/Not met/.test(r.text) || /has held for/.test(r.text)), `${r.head}. ${r.text}`); }
 
+  // numbers quoted under "How the cases are judged" on shock.html
+  check('case text: SVR 20% lower in the vasoplegia case, PVR 30% higher in the embolism case',
+    Math.abs(start('vasoplegia').pt.base.svr / createPatient('vasoplegia').base.svr - 0.8) < 1e-9 && Math.abs(start('peIschemia').pt.base.pvr / createPatient('peIschemia').base.pvr - 1.3) < 1e-9);
+  { const pt = createPatient('vasoplegia'); let run = 0, best = 0;
+    for (let t = 0; t < 60; t++) { if (t % 15 === 0) give(pt, 'crystalloid'); advance(pt, 1); run = +pt.out.map.toFixed(0) >= 65 ? run + 1 : 0; best = Math.max(best, run); }
+    check('case text: crystalloid alone holds the free-practice vasoplegia patient at a MAP of 65 mmHg', best >= HOLD, `${best} min`); }
+  { const pt = createPatient('peIschemia'), map0 = pt.out.map; setUF(pt, 500);
+    while (pt.removed < 95 && pt.out.map < 65) advance(pt, 1);
+    check('case text: the free-practice embolism patient leaves shock after removal of less than 100 mL', map0 < 65 && pt.out.map >= 65 && pt.removed < 100, `MAP ${f2(map0)} to ${f2(pt.out.map)} after ${pt.removed.toFixed(0)} mL`); }
+  check('case text: the septic case with a depressed LV is taken over on norepinephrine 0.1', start('septicCM').pt.drugs.norepinephrine.rate === 0.1);
+  { const pt = createPatient('hemorrhage'); let at = null, later = null;
+    for (let t = 1; t <= 70 && !later; t++) { advance(pt, 1); if (!at && pt.q.vStressed <= 120.0001) at = { t, bled: pt.bled, map: pt.out.map, ci: pt.out.ci }; else if (at && t === at.t + 5) later = { map: pt.out.map, ci: pt.out.ci }; }
+    check('case text: stressed volume reaches its floor of 120 mL after about 1.6 L of blood loss at 30 mL/min', at && pt.bleed === 30 && at.bled > 1550 && at.bled < 1650, at ? `${at.bled.toFixed(0)} mL at ${at.t} min` : 'floor not reached');
+    check('case text: the circulation stops changing beyond the floor', later && Math.abs(later.map - at.map) < 0.05 && Math.abs(later.ci - at.ci) < 0.005, later ? `MAP ${f2(at.map)} then ${f2(later.map)}` : ''); }
+  for (const id of ['vasoplegia', 'septicCM']) { const g = start(id);
+    for (const [, ev] of CASE_BY[id].ref.plan) apply(g, ev);
+    for (let t = 0; t < 60; t++) advance(g.pt, 1);          // the full hour, past the point at which the case is solved
+    const lac = +g.pt.out.lac.toFixed(1);
+    check(`case text: lactate has not fallen after an hour on the reference treatment of ${id}`, g.pt.out.map >= 65 && lac >= g.s0.lac, `${g.s0.lac} to ${lac}`); }
+
   // a seeded spread of other sequences, for the sentence checks only
   let seed = 20261224; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   const MENU = [drug('norepinephrine', 0.1), drug('norepinephrine', 0.2), drug('vasopressin', 0.03), drug('phenylephrine', 100), drug('dobutamine', 5), drug('milrinone', 0.375),
@@ -251,7 +274,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   }
   const badAll = all.flatMap(([id, g]) => wrong(g).map((b) => `${id}: ${b}`));
   check(`cases: every quoted value and direction in ${all.length} reviews matches its run`, badAll.length === 0, badAll.slice(0, 4).join(' | '));
-  const unexplained = all.filter(([, g]) => Object.keys(g.crossed).length && g.events.length && review(g).points.length === 0).map(([id, g]) => `${id}: ${g.events.map((e) => e.id || e.kind || e.k).join('+')}`);
+  const unexplained = all.filter(([, g]) => Object.keys(g.crossed).length && g.events.length && !named(g)).map(([id, g]) => `${id}: ${g.events.map((e) => e.id || e.kind || e.k).join('+')}`);
   check('cases: a run that crosses a limit after a treatment has at least one mechanism in its review', unexplained.length === 0, unexplained.slice(0, 4).join(' | '));
 }
 
