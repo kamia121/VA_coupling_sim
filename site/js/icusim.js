@@ -4,6 +4,7 @@
 // volume steps, the inotrope and the rhythm, and only the e′ reading and E/e′ follow it.
 import { drawPlot, svgPoint, svgEl, swatch } from './plot.js';
 import { PATIENTS, VOLS, icuState, withEp, mmodeField, contour, fitSlope, MM } from './vpcore.js';
+import { mmodeLayout, sampleMmode, renderMmode, mmodeFrame, nyquistLabels, wavesFused } from './colormmode.js';
 
 const $ = (s) => document.querySelector(s);
 const f = (x, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '–');
@@ -47,8 +48,6 @@ export function initIcu() {
     $('#icu-ep-manual').hidden = S.ep === null;
     if (S.ep !== null) $('#icu-ep-v').textContent = `${S.ep.toFixed(1)} cm/s`;
   }
-  $('#mm-nyq').oninput = (e) => { S.nyqShare = +e.target.value / 100; drawMmode(); };
-  $('#mm-show').onchange = (e) => { S.show = e.target.checked; drawMmode(); };
 
   let cur = null, field = null, drag = null;
   // e′ changes the readouts only, so the solved state and the M-mode are kept
@@ -61,6 +60,7 @@ export function initIcu() {
       cur = state(S.vol);
       field = mmodeField(cur.sol.r, cur.Vp);
       drag = null;
+      $('#mm-fused').textContent = !S.af && wavesFused(field) ? `At a heart rate of ${f(60 / field.T)}/min, atrial contraction begins before E has decelerated, and the E and A waves are fused. Fusion at faster heart rates leaves no separate early wave, which limits the measurement of E and of E/Vp.` : '';
       tiles(); drawMmode(); sweep();
       $('#icu-status').textContent = '';
     }, 10);
@@ -82,67 +82,88 @@ export function initIcu() {
   }
 
   // ---------- color M-mode ----------
-  const W = 720, H = 320, M = { l: 52, r: 12, t: 12, b: 36 };
+  const cv = $('#mm-canvas'), g = cv.getContext('2d'), svg = $('#mm-overlay');
+  const plane = svgEl('line', { stroke: '#A4ABA1', 'stroke-dasharray': '3 3', opacity: 0.72 }, svg);
+  const fit = svgEl('g', { 'stroke-dasharray': '6 4' }, svg);
+  const caliper = svgEl('g', { 'stroke-linecap': 'round' }, svg);
+  for (const group of [fit, caliper]) {
+    svgEl('line', { stroke: '#080A09', 'stroke-width': 4.5, opacity: 0.85 }, group);
+    svgEl('line', { stroke: group === fit ? '#FFFFFF' : '#FFE08A', 'stroke-width': group === fit ? 2 : 2.5 }, group);
+  }
+  let plot, scan, image, reading, slope;
+  function showFit() { fit.style.display = S.show && Number.isFinite(slope) ? '' : 'none'; }
+  $('#mm-nyq').oninput = (e) => { S.nyqShare = +e.target.value / 100; recolor(); };
+  $('#mm-show').onchange = (e) => { S.show = e.target.checked; showFit(); };
+
+  function line(el, x1, y1, x2, y2) {
+    el.setAttribute('x1', x1); el.setAttribute('y1', y1);
+    el.setAttribute('x2', x2); el.setAttribute('y2', y2);
+  }
   function drawMmode() {
     if (!field) return;
-    const cv = $('#mm-canvas'), g = cv.getContext('2d');
-    cv.width = W; cv.height = H;
-    const F = field, N = S.nyqShare * F.E;
-    const tLo = F.t0 - 0.02, tHi = F.T, xLo = -MM.laDepth, xHi = F.L;
-    const pw = W - M.l - M.r, ph = H - M.t - M.b;
-    const px = (t) => M.l + ((t - tLo) / (tHi - tLo)) * pw, py = (x) => M.t + ph - ((x - xLo) / (xHi - xLo)) * ph;
-    g.fillStyle = '#111412'; g.fillRect(0, 0, W, H);
-    const img = g.createImageData(pw, ph);
-    for (let j = 0; j < ph; j++) {
-      const x = xHi - (j / ph) * (xHi - xLo);
-      for (let i = 0; i < pw; i++) {
-        const t = tLo + (i / pw) * (tHi - tLo);
-        const v = F.at(x, t);
-        const va = (((v + N) % (2 * N)) + 2 * N) % (2 * N) - N;   // aliased into [−N, N)
-        const k = Math.abs(va) / N, o = 4 * (j * pw + i);
-        if (v < 0.04 * N || k < 0.04) { img.data[o + 3] = 255; continue; }   // wall filter
-        if (va >= 0) { img.data[o] = 70 + 185 * k; img.data[o + 1] = 210 * Math.max(0, k - 0.55) / 0.45; img.data[o + 2] = 0; }
-        else { img.data[o] = 0; img.data[o + 1] = 200 * Math.max(0, k - 0.5) / 0.5; img.data[o + 2] = 90 + 165 * k; }
-        img.data[o + 3] = 255;
-      }
-    }
-    g.putImageData(img, M.l, M.t);
-    // axes
-    g.strokeStyle = '#2B312C'; g.fillStyle = '#8E9389'; g.font = '11px system-ui'; g.lineWidth = 1;
-    g.textAlign = 'right';
-    for (let x = 0; x <= xHi + 1e-9; x += 2) { const y = py(x); g.fillText(`${x}`, M.l - 6, y + 4); g.beginPath(); g.moveTo(M.l - 3, y); g.lineTo(M.l, y); g.stroke(); }
-    g.save(); g.translate(14, M.t + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('Distance from the mitral tips toward the apex, cm', 0, 0); g.restore();
-    g.textAlign = 'center';
-    for (let t = F.t0; t <= tHi + 1e-9; t += 0.1) { const x = px(t); g.fillText(`${Math.round((t - F.t0) * 1000)}`, x, H - M.b + 16); g.beginPath(); g.moveTo(x, H - M.b); g.lineTo(x, H - M.b + 3); g.stroke(); }
-    g.fillText('Time from aortic valve closure, ms', M.l + pw / 2, H - 4);
-    // mitral plane
-    g.strokeStyle = '#8E9389'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(M.l, py(0)); g.lineTo(M.l + pw, py(0)); g.stroke(); g.setLineDash([]);
-    // fitted slope of the first aliasing contour
-    const pts = contour(F, N), slope = fitSlope(pts);
-    if (S.show && pts.length >= 5) {
+    const w = Math.round(cv.getBoundingClientRect().width), dpr = window.devicePixelRatio || 1;
+    if (w < 80) { scan = plot = null; return; }
+    plot = mmodeLayout(field, w, dpr);
+    const { h, x0, pw, py, width, height } = plot;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    line(plane, x0, py(0), x0 + pw, py(0));
+    scan = sampleMmode(field, cur.sol.r, plot);
+    image = g.createImageData(width, height);
+    mmodeFrame(g, plot, field, S.af);
+    recolor();
+  }
+  function recolor() {
+    if (!scan) return;
+    const N = S.nyqShare * field.E, { x0, top, dpr, px, py } = plot;
+    renderMmode(scan, N, image.data);
+    g.putImageData(image, Math.round(x0 * dpr), Math.round(top * dpr));
+    nyquistLabels(g, plot, N);
+    const pts = contour(field, N);
+    slope = fitSlope(pts); showFit();
+    if (Number.isFinite(slope)) {
       const mt = pts.reduce((a, p) => a + p[0], 0) / pts.length, mx = pts.reduce((a, p) => a + p[1], 0) / pts.length;
       const tA = mt - mx / slope, tB = mt + (MM.span - mx) / slope;
-      g.strokeStyle = '#FFFFFF'; g.lineWidth = 2; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(px(tA), py(0)); g.lineTo(px(tB), py(MM.span)); g.stroke(); g.setLineDash([]);
+      for (const el of fit.children) line(el, px(tA), py(0), px(tB), py(MM.span));
     }
     $('#mm-nyq-v').textContent = `${f(N)} cm/s (${f(S.nyqShare * 100)}% of E)`;
-    const user = drag && drag.b ? (drag.b.x - drag.a.x) / (drag.b.t - drag.a.t) : NaN;
-    $('#mm-out').innerHTML = `Slope of the first aliasing contour over the first ${MM.span} cm at this Nyquist limit: <b>${Number.isFinite(slope) ? `${f(slope)} cm/s` : 'the contour does not reach far enough'}</b>. ` +
-      `Vp of the model (Nyquist limit at half of E): <b>${f(cur.Vp)} cm/s</b>.` + (Number.isFinite(user) && Math.abs(drag.b.t - drag.a.t) > 0.005 ? ` Your line: <b>${f(user)} cm/s</b>.` : '');
-    overlay(px, py, tLo, tHi, xLo, xHi);
+    reading = `Slope of the first aliasing contour over the first ${MM.span} cm at this Nyquist limit: <b>${Number.isFinite(slope) ? `${f(slope)} cm/s` : 'the contour does not reach far enough'}</b>. ` +
+      `Vp of the model (Nyquist limit at half of E): <b>${f(cur.Vp)} cm/s</b>.`;
+    overlay();
   }
 
-  // drag a line on the M-mode; its slope is reported in cm/s
-  function overlay(px, py, tLo, tHi, xLo, xHi) {
-    const svg = $('#mm-overlay');
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.innerHTML = '';
-    const pw = W - M.l - M.r, ph = H - M.t - M.b;
-    const toData = (p) => ({ t: tLo + ((p.x - M.l) / pw) * (tHi - tLo), x: xLo + ((M.t + ph - p.y) / ph) * (xHi - xLo) });
-    if (drag && drag.b) svgEl('line', { x1: px(drag.a.t), y1: py(drag.a.x), x2: px(drag.b.t), y2: py(drag.b.x), stroke: '#FFE08A', 'stroke-width': 2.5 }, svg);
-    svg.onpointerdown = (e) => { svg.setPointerCapture(e.pointerId); const d = toData(svgPoint(svg, e)); drag = { a: d, b: d }; };
-    svg.onpointermove = (e) => { if (!drag || !svg.hasPointerCapture(e.pointerId)) return; drag.b = toData(svgPoint(svg, e)); drawMmode(); };
-    svg.onpointerup = (e) => { if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId); };
+  // Keep the endpoints in seconds and cm across changes of sweep speed.
+  function overlay() {
+    caliper.style.display = drag ? '' : 'none';
+    let user = NaN;
+    if (drag) {
+      const { a, b } = drag, { px, py } = plot;
+      for (const el of caliper.children) line(el, px(a.t), py(a.x), px(b.t), py(b.x));
+      if (Math.abs(b.t - a.t) > 0.005) user = (b.x - a.x) / (b.t - a.t);
+    }
+    $('#mm-out').innerHTML = reading + (Number.isFinite(user) ? ` Your line: <b>${f(user)} cm/s</b>.` : '');
   }
+  svg.onpointerdown = (e) => {
+    if (!plot) return;
+    const p = svgPoint(svg, e), { x0, top, pw, ph } = plot;
+    if (p.x < x0 || p.x > x0 + pw || p.y < top || p.y > top + ph) return;
+    svg.setPointerCapture(e.pointerId);
+    const d = plot.toData(p);
+    drag = { a: d, b: d }; overlay();
+  };
+  svg.onpointermove = (e) => {
+    if (!drag || !svg.hasPointerCapture(e.pointerId)) return;
+    drag.b = plot.toData(svgPoint(svg, e)); overlay();
+  };
+  svg.onpointerup = (e) => { if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId); };
+
+  let timer;
+  function resize() {
+    if (!field || (plot && Math.round(cv.getBoundingClientRect().width) === plot.w && (window.devicePixelRatio || 1) === plot.dpr)) return;
+    clearTimeout(timer); timer = setTimeout(drawMmode, 80);
+  }
+  window.addEventListener('resize', resize);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(cv.parentElement);
 
   // ---------- volume steps ----------
   function sweep() {
