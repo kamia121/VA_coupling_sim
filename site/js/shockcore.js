@@ -145,6 +145,14 @@ export function advance(pt, dt, solveAfter = true) {
   return pt.out;
 }
 // An independent copy of a patient, so that a case can be replayed from the same starting point.
+// The oxygen demand and coronary supply of each ventricle for a set of parameters, solved with the
+// ischemia rule off. A review uses it to say what a treatment does to the balance before any ischemia,
+// as the pressures of an ischemic patient already include the consequences of the ischemia.
+export function unischemic(q) {
+  const h = simulate({ ...q, coronary: false }).hemo;
+  return { map: h.MAP, dR: h.demandR, sR: h.supplyR * h.demandR, dL: h.demandL, sL: h.supplyL * h.demandL };
+}
+
 export function clonePatient(pt) {
   return { ...pt, base: { ...pt.base }, drugs: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, { ...v }])),
     boluses: pt.boluses.map((b) => ({ ...b })), warm: pt.warm ? structuredClone(pt.warm) : null, log: [], hist: [] };

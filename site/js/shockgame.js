@@ -12,7 +12,7 @@
 // The review does not infer what a treatment did from the course of the case. It replays the case
 // without that treatment and compares the two patients at the same minute, so a direction is named
 // for a treatment only when leaving that treatment out moves the value the other way.
-import { createPatient, clonePatient, advance, settle, setDrug, give, setUF, action, volumeExhausted } from './shockcore.js';
+import { createPatient, clonePatient, advance, settle, setDrug, give, setUF, action, volumeExhausted, unischemic } from './shockcore.js';
 import { DRUGS, DRUG, FLUIDS } from './pharm.js';
 
 export const BUDGET = 60; // simulated minutes the learner has
@@ -238,7 +238,7 @@ function treatmentsGiven(g) {
 
 // One patient as the comparison reads it: the engine's output, the values as displayed, and the
 // resistance after the baroreflex.
-const snap = (pt) => ({ raw: pt.out, s: shown(pt.out, pt), t: pt.t, bled: pt.bled, svr: pt.r.eff.svr, vs: pt.q.vStressed, floor: volumeExhausted(pt), tamp: pt.pcdRate > 0, fixed: pt.base.pvrFixed || 0, pvr: pt.q.pvr,
+const snap = (pt) => ({ raw: pt.out, s: shown(pt.out, pt), t: pt.t, bled: pt.bled, svr: pt.r.eff.svr, vs: pt.q.vStressed, floor: volumeExhausted(pt), tamp: pt.pcdRate > 0, fixed: pt.base.pvrFixed || 0, pvr: pt.q.pvr, q: pt.q,
   ce: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, v.ce])), rate: Object.fromEntries(Object.entries(pt.drugs).map(([k, v]) => [k, v.rate])),
   left: Object.fromEntries(['crystalloid', 'blood'].map((kind) => [kind, pt.boluses.filter((x) => x.kind === kind).reduce((sum, x) => sum + x.left, 0)])) });
 
@@ -355,6 +355,28 @@ function mechanism(t, a, b, f, brief = false) {
     if (!pe && D.isch < 0 && D.rvEes < 0) lines.push(worse('RV', b.raw.ischR));
     else if (!pe && D.isch > 0 && D.rvEes > 0) lines.push(less('RV', a.raw.ischR));
   };
+  // The RV in pulmonary embolism. When a treatment makes the RV ischemic or reverses its ischemia, the two
+  // patients are solved with the ischemia rule off and the review gives what the treatment does to the
+  // oxygen demand and the coronary supply of the RV before any ischemia. A cause is not read from the
+  // pressures of the two patients, as those already include what the ischemia did. `d` is the direct
+  // action of a drug; the aortic pressure is named only when the drug acts on the systemic resistance and
+  // the supply carries more of the difference than the demand.
+  const change = (x) => { const n = Math.round(100 * Math.abs(x)); return n < 1 ? 'unchanged' : `${n}% ${x > 0 ? 'higher' : 'lower'}`; };
+  const rvIschemia = (d) => {
+    const up = D.isch > 0 && D.rvEes > 0, down = D.isch < 0 && D.rvEes < 0;
+    if (!pe || (!up && !down)) return false;
+    if ((up ? b : a).raw.ischR >= 0.97 || (up ? a : b).raw.ischR < 0.97) {
+      lines.push(`In the simulator RV ischemia is ${up ? 'less' : 'worse'} ${t.with}, and RV Ees is ${up ? 'higher' : 'lower'}.`);
+      return true;
+    }
+    const x = unischemic(a.q), y = unischemic(b.q), dem = x.dR / y.dR - 1, sup = x.sR / y.sR - 1, bySupply = Math.abs(sup) >= Math.abs(dem);
+    if (up) lines.push(`In the simulator the RV is ischemic ${t.lacking} and not ${t.without.replace(/^without/, 'with')}${d && d.svr > 0 && sup >= 0.05 && bySupply && x.map > y.map ? ', as the higher aortic pressure raises the coronary perfusion of the RV' : ''}, and RV Ees is higher.`);
+    else lines.push(`In the simulator the RV is ischemic ${t.with} and not ${t.without}${d && d.svr < 0 && sup <= -0.05 && bySupply && x.map < y.map ? ', as the lower aortic pressure lowers the coronary perfusion of the RV' : ''}, and RV Ees is lower.`);
+    // the balance of the patient with the treatment, which the outcome implies and the solve confirms
+    const tips = up ? x.sR >= x.dR && y.sR < y.dR : x.sR < x.dR && y.sR >= y.dR;
+    if (change(dem) !== 'unchanged' || change(sup) !== 'unchanged') lines.push(`Before any ischemia, the oxygen demand of the RV is ${change(dem)} ${t.with} and its coronary supply is ${change(sup)}${tips ? `, so ${up ? 'supply exceeds demand' : 'demand exceeds supply'}` : ''}.`);
+    return true;
+  };
   const oxygen = () => {
     const sat = E('scvo2'), hb = E('hb'), hi = sat > 0 ? 'higher' : 'lower';
     if (brief || !f.watch.includes('scvo2') || !sat) return;
@@ -366,10 +388,7 @@ function mechanism(t, a, b, f, brief = false) {
     if (d.svr > 0 && D.svr > 0 && E('map') > 0) lines.push(`MAP is higher because the systemic vascular resistance ${ci > 0 ? 'and the cardiac index are higher' : ci < 0 ? 'is higher, although cardiac index is lower' : 'is higher'}.`);
     if (d.svr < 0 && D.svr < 0 && E('map') < 0) lines.push(`MAP is lower because the systemic vascular resistance ${ci > 0 ? 'is lower, although cardiac index is higher' : ci < 0 ? 'and the cardiac index are lower' : 'is lower'}.`);
     ischemia();
-    // the RV in pulmonary embolism
-    if (pe && D.isch > 0 && D.rvEes > 0) lines.push(`RV ischemia is less ${t.with}${d.svr > 0 && E('map') > 0 ? ', as the higher aortic pressure raises the coronary perfusion of the RV' : ''}, and RV Ees is higher.`);
-    else if (pe && D.isch < 0 && D.rvEes < 0) lines.push(`RV ischemia is worse ${t.with}${d.svr < 0 && E('map') < 0 ? ', as the lower aortic pressure lowers the coronary perfusion of the RV' : ''}, and RV Ees is lower.`);
-    else if (pe && d.svr > 0 && E('map') > 0 && a.raw.ischR < 0.97) lines.push('The RV is still ischemic at this aortic pressure.');
+    if (!rvIschemia(d) && pe && d.svr > 0 && E('map') > 0 && a.raw.ischR < 0.97) lines.push('The RV is still ischemic at this aortic pressure.');
     // stroke volume and heart rate behind a difference in cardiac index
     if (!pe && D.sv < 0 && d.svr > 0 && D.svr > 0 && D.ea > 0) lines.push(`${(own && LOAD[id]) || 'The LV ejects a smaller stroke volume against the higher Ea'}${E('lap') > 0 ? ', and the mean LA pressure is higher' : ''}.`);
     else if (D.sv < 0 && d.vol <= -100 && d.svr <= 0 && a.vs < b.vs && !(pe && D.isch) && !D.ischL) lines.push('Venous return and stroke volume are lower with the smaller stressed volume.');
@@ -385,14 +404,14 @@ function mechanism(t, a, b, f, brief = false) {
     if (!D.sv && d.vol <= -100 && !d.ees && E('lap') < 0) lines.push('With a smaller stressed volume the LV fills at a lower mean LA pressure, and stroke volume changes by less than 3%.');
     if (d.pvr < 0 && !d.ees && d.svr >= 0 && E('rv') > 0) lines.push(`The RV ejects against a lower pulmonary vascular resistance.${a.fixed ? ` In the simulator ${share} of the resistance is fixed obstruction that a vasodilator does not lower, and that share is illustrative.` : ''}`);
     // a pulmonary vasodilator that leaves the RV ischemic: the fixed share is why the resistance falls so little
-    else if (a.fixed && d.pvr < 0 && D.pvr < 0 && a.raw.ischR < 0.97 && b.raw.ischR < 0.97) lines.push(`In the simulator ${share} of the pulmonary vascular resistance is fixed obstruction that a vasodilator does not lower, so the resistance is ${Math.round(-100 * D.relPvr)}% lower ${t.with} and the RV is still ischemic. The fixed share is illustrative.`);
+    else if (a.fixed && CLASS.pulm.includes(t.id) && d.pvr < 0 && D.pvr < 0 && a.raw.ischR < 0.97 && b.raw.ischR < 0.97) lines.push(`In the simulator ${share} of the pulmonary vascular resistance is fixed obstruction that a vasodilator does not lower, so the resistance is ${Math.round(-100 * D.relPvr)}% lower ${t.with} and the RV is still ischemic. The fixed share is illustrative.`);
     oxygen();
     if (id === 'septicCM' && t.id === 'norepinephrine' && t.dir < 0 && E('ea') < 0 && a.s.ea > 1.36 && D.lvEes <= 0) lines.push(`Ea is lower with the lower resistance and LV Ees is no higher, so LV Ea/Ees is ${num('ea', a.s.ea)} and stays above 1.36.`);
   } else if (t.kind) {
     ischemia();
-    if (pe && D.isch < 0 && D.rvEes < 0) lines.push(`RV ischemia is worse ${t.with}, and RV Ees is lower.`);
+    rvIschemia();
     // the case's own sentence is printed only when the run bears out what it says of stroke volume
-    const fits = { cardiogenic: E('lap') > 0 && D.relSv < 0.1 && D.relSv >= 0.005, tamponade: own && E('cvp') > 0 && D.relCvp > D.relSv, peIschemia: E('cvp') > 0 && D.relCvp > D.relSv }[id];
+    const fits = { cardiogenic: E('lap') > 0 && D.relSv < 0.1 && D.relSv >= 0.005, tamponade: own && E('cvp') > 0 && D.relCvp > D.relSv, peIschemia: a.s.cvp > b.s.cvp && D.relCvp > D.relSv }[id];
     if (fits) lines.push(`${FILL[id]}.`);
     else if (D.sv > 0 && a.vs > b.vs) lines.push('Venous return and stroke volume are higher with the larger stressed volume.');
     else if (D.sv <= 0 && (E('lap') > 0 || E('cvp') > 0)) lines.push('The added volume raises the filling pressures without a larger stroke volume.');
@@ -400,7 +419,7 @@ function mechanism(t, a, b, f, brief = false) {
     if (!brief && t.kind === 'crystalloid' && E('hb') < 0) lines.push('The crystalloid that stays in the vessels dilutes the red cells.');
   } else if (t.key === 'uf') {
     ischemia();
-    if (pe && D.isch > 0 && D.rvEes > 0) lines.push(`RV ischemia is less ${t.with}, and RV Ees is higher.`);
+    if (rvIschemia()) { /* the ischemia sets the stroke volume */ }
     else if (D.sv < 0 && a.vs < b.vs) lines.push('Venous return and stroke volume are lower with the smaller stressed volume.');
     else if (!D.sv && (E('lap') < 0 || E('cvp') < 0)) lines.push('The filling pressures are lower, and stroke volume changes by less than 3%.');
     oxygen();
