@@ -4,7 +4,7 @@
 // Run with: node tests/vp.test.mjs
 import { readFileSync } from 'node:fs';
 import { VP, vpFrom, garcia, nagueh, PATIENTS, VOLS, icuState, bedState, withEp, patientById, EP, epFactor, mmodeField, measuredVp, MM } from '../site/js/vpcore.js';
-import { CUT } from '../site/js/diastcore.js';
+import { CUT, CUT25 } from '../site/js/diastcore.js';
 import { REF_INDEX } from '../site/js/refs.js';
 
 let failed = 0;
@@ -137,6 +137,8 @@ for (const p of PATIENTS) {
   q('vasoplegia Vp', v.Vp, 50, 0.5);
   q('vasoplegia lateral e′', v.ep, 7.1, 0.05);
   q('ASE/EACVI lateral e′ cutoff', CUT.ep, 10, 0);
+  q('2025 ASE lateral e′ cutoff', CUT25.epLat, 7, 0);
+  check('vasoplegia lateral e′, as the page rounds it, is above the 2025 cutoff', Number(v.ep.toFixed(1)) > CUT25.epLat, v.ep.toFixed(2));
   q('septic cardiomyopathy Vp as found', c[0].Vp, 52, 0.5);
   q('septic cardiomyopathy Vp with the inotrope', S.septicCM.ino.Vp, 62, 0.5);
   q('septic cardiomyopathy E as found', c[0].E, 77, 0.5);
