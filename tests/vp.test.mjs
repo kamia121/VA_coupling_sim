@@ -102,11 +102,15 @@ check('AF is solved for every patient', PATIENTS.every((p) => Number.isFinite(S[
   q('septic vasoplegia on norepinephrine: mean LAP', base('vasoTau').LAP, 8.0, 0.05);
   q('septic vasoplegia without norepinephrine: Vp', un.vasoTau.Vp, 50, 0.5);
   // MAP is the time average of aortic pressure and lies above the one-third rule
-  const third = (s) => s.o.MAP - (s.o.DBP + (s.o.SBP - s.o.DBP) / 3);
-  q('septic cardiomyopathy: MAP above diastolic plus a third of the pulse pressure, mmHg', third(base('septicCM')), 5, 0.5);
-  q('septic vasoplegia: MAP above diastolic plus a third of the pulse pressure, mmHg', third(base('vasoTau')), 7, 0.5);
-  check('MAP lies near the midpoint of systolic and diastolic pressure in both (form factor 0.45 to 0.55)',
-    ['septicCM', 'vasoTau'].every((id) => { const o = base(id).o, ff = (o.MAP - o.DBP) / (o.SBP - o.DBP); return ff > 0.45 && ff < 0.55; }));
+  // the page compares the pressures as the tiles show them, so the difference is taken from the rounded values
+  const third = (s) => r0(s.o.MAP) - (r0(s.o.DBP) + (r0(s.o.SBP) - r0(s.o.DBP)) / 3);
+  q('septic cardiomyopathy: displayed MAP above diastolic plus a third of the pulse pressure, about 6 mmHg', third(base('septicCM')), 6, 0.5);
+  q('septic vasoplegia: displayed MAP above diastolic plus a third of the pulse pressure, about 6 mmHg', third(base('vasoTau')), 6, 0.5);
+  const ff = PATIENTS.map((p) => { const o = base(p.id).o; return 100 * (o.MAP - o.DBP) / (o.SBP - o.DBP); });
+  check('five patients on the page', PATIENTS.length === 5);
+  q('lowest share of the pulse pressure at which MAP lies above diastolic pressure, as found, %', Math.min(...ff), 49, 0.5);
+  q('highest share of the pulse pressure at which MAP lies above diastolic pressure, as found, %', Math.max(...ff), 55, 0.5);
+  check('every simulated share exceeds the 41.2% of recorded aortic pressure (Chemla 2005)', Math.min(...ff) > 41.2);
 }
 
 // ---------- lateral e′ ----------
@@ -204,6 +208,13 @@ for (const p of PATIENTS) {
   q('vasoplegia estimate from E/e′', v.pcwpEep, 16.7, 0.05);
   q('vasoplegia estimate from E/Vp', v.pcwpVp, 13.9, 0.05);
   q('vasoplegia mean LAP', v.LAP, 8.0, 0.05);
+  check('both estimates overestimate mean LAP in septic vasoplegia as found', v.pcwpEep > v.LAP + 1 && v.pcwpVp > v.LAP + 1);
+  // the prompt above the controls
+  q('septic vasoplegia E/Vp as found', v.EVp, 1.76, 0.005);
+  check('the two septic patients have nearly the same E/Vp, unequal mean LAP, and lateral E/e′ ranks them the other way',
+    Math.abs(c[0].EVp - v.EVp) < 0.05 && c[0].LAP - v.LAP > 2 && c[0].pcwpEep < v.pcwpEep - 2,
+    `E/Vp ${c[0].EVp.toFixed(2)} and ${v.EVp.toFixed(2)}, LAP ${c[0].LAP.toFixed(1)} and ${v.LAP.toFixed(1)}, estimate from E/e′ ${c[0].pcwpEep.toFixed(1)} and ${v.pcwpEep.toFixed(1)}`);
+  check('both septic patients have separate E and A as found, in sinus rhythm without the inotrope', !c[0].e.merged && !v.e.merged);
   q('septic cardiomyopathy Vp as found', c[0].Vp, 47, 0.5);
   q('septic cardiomyopathy Vp with the inotrope', S.septicCM.ino.Vp, 57, 0.5);
   q('septic cardiomyopathy E as found', c[0].E, 84, 0.5);
@@ -228,6 +239,12 @@ for (const p of PATIENTS) {
     q('vasoplegia: rise in mean LAP with the heart rate set 10/min higher alone, mmHg', d1(hr.LAP, v.LAP), 1.1, 0);
     const d = INTERVENTIONS.find((x) => x.id === 'dobut').apply(full);
     q('the inotrope multiplies SVR by 0.9', d.svr / full.svr, 0.9, 1e-9);
+    const sv = bedState({ ...p, svr: full.svr * 0.9, mapSet: mapSetFor(p) }, {});
+    q('vasoplegia: rise in mean LAP with SVR lowered by 10% alone, mmHg', d1(sv.LAP, v.LAP), 0.5, 0);
+    check('with SVR lowered alone, MAP falls and the reflex raises the heart rate and the stressed volume',
+      sv.o.MAP < v.o.MAP - 1 && sv.o.HR > v.o.HR + 1 && sv.sol.r.eff.vStressed > v.sol.r.eff.vStressed + 5,
+      `MAP ${v.o.MAP.toFixed(1)} → ${sv.o.MAP.toFixed(1)}, HR ${v.o.HR.toFixed(1)} → ${sv.o.HR.toFixed(1)}, stressed volume ${v.sol.r.eff.vStressed.toFixed(0)} → ${sv.sol.r.eff.vStressed.toFixed(0)}`);
+    check('the simulated inotrope changes no relaxation parameter', !Object.keys(d).some((k) => /tau/i.test(k)), Object.keys(d).join(', '));
   }
   q('volume steps with one wave in septic vasoplegia with the inotrope, of 5', VOLS.filter((vol) => (vol ? icuState('vasoTau', { vol, ino: true }) : vi).e.merged).length, 4, 0);
   check('no patient has merged E and A at the as-found volume without the inotrope, or in AF',

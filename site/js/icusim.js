@@ -75,10 +75,10 @@ export function initIcu() {
     // where the tile captions are hidden.
     $('#icu-tiles').innerHTML = [
       t('Mean LA pressure', `${f(s.LAP, 1)} mmHg`, 'model value'),
-      one ? t('Estimate from E/Vp', 'not measured', 'E and A form one wave', true)
+      one ? t('Estimate from E/Vp', 'not calculated', 'E and A form one wave', true)
         : t('Estimate from E/Vp', `${f(s.pcwpVp, 1)} mmHg`, `E/Vp ${f(s.EVp, 2)}`),
       !S.annulus ? t('Estimate from lateral E/e′', 'not recordable', 'annular velocities unavailable', true)
-        : one ? t('Estimate from lateral E/e′', 'not measured', `E and A form one wave, e′ ${f(s.ep, 1)} cm/s`, true)
+        : one ? t('Estimate from lateral E/e′', 'not calculated', `E and A form one wave, e′ ${f(s.ep, 1)} cm/s`, true)
           : t('Estimate from lateral E/e′', `${f(s.pcwpEep, 1)} mmHg`, `E/e′ ${f(s.Eep, 1)}, e′ ${f(s.ep, 1)} cm/s ${s.epManual ? 'set by hand' : 'scaled from τ and EF'}`),
       one ? t('Mitral E', 'merged with A', `one wave with a peak of ${f(s.e.A)} cm/s`, true)
         : t('Mitral E', `${f(s.E)} cm/s`, S.af ? 'mean of irregular beats' : 'peak early velocity'),
@@ -185,7 +185,7 @@ export function initIcu() {
       `<td class="num">${f(s.LAP, 1)}</td><td class="num">${one(s) ? 'merged' : f(s.E)}</td><td class="num">${f(s.Vp)}</td><td class="num">${one(s) ? '–' : f(s.EVp, 2)}</td><td class="num">${one(s) ? '–' : f(s.pcwpVp, 1)}</td>` +
       `<td class="num">${S.annulus && !one(s) ? f(s.Eep, 1) : '–'}</td><td class="num">${eepShown && !one(s) ? f(s.pcwpEep, 1) : '–'}</td></tr>`).join('');
     $('#icu-sweep-note').textContent = [
-      measured.length < rows.length ? 'Where the table reads merged, E and A form one wave at that heart rate, so E is not measured and neither estimate is given.' : '',
+      measured.length < rows.length ? 'In rows marked merged, E and A form one wave, so no separate E can be identified and neither estimate is calculated.' : '',
       !S.annulus ? 'Annular velocities are not recordable, so E/e′ is not reported.'
         : S.ep !== null ? `Lateral e′ is held at the manual value of ${S.ep.toFixed(1)} cm/s at every volume step.` : '',
     ].filter(Boolean).join(' ');
