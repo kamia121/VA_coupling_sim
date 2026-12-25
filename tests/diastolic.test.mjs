@@ -244,6 +244,7 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
       check('limitations: with 1 L, D rises with mitral E in the normal ventricle and grades I, II and IV', [0, 1, 2, 4].every((g) => dD[g] > 0 && wetE[g].E > e[g].E + 3), dD.map((v) => v.toFixed(1)).join(' '));
       q('limitations: rise in D with 1 L in grade II (cm/s)', dD[2], 0.4, 0.05); q('limitations: rise in mitral E with 1 L in grade II (cm/s)', wetE[2].E - e[2].E, 10, 0.5);
       q('limitations: normal heart rate (/min)', O[0].HR, 70, 0.5); q('limitations: normal heart rate after 1 L (/min)', W[0].HR, 66, 0.5);
+      q('limitations: rise in stroke volume with 1 L in the normal ventricle (%)', (W[0].SV / O[0].SV - 1) * 100, 7, 0.5);
       check('limitations: in grade I, S and D rise with 1 L and S/D reads 1.50 before and after', dS[1] > 5 && dD[1] > 5 && e[1].SD.toFixed(2) === '1.50' && wet[1].toFixed(2) === '1.50', `${e[1].SD.toFixed(3)} ${wet[1].toFixed(3)}`); }
     check('limitations: in grades II–IV stroke volume changes by less than 1% with 1 L and S falls by 3 to 5 cm/s', [2, 3, 4].every((g) => { const dS = (e[g].S - wetE[g].S) / PV_AREA; return Math.abs(readout(wetSol[g]).SV / O[g].SV - 1) < 0.01 && dS >= 2.5 && dS < 5.5; }), [2, 3, 4].map((g) => ((e[g].S - wetE[g].S) / PV_AREA).toFixed(1)).join(' '));
     q('limitations: fall in D with 1 L in grade III (cm/s)', (e[3].D - wetE[3].D) / PV_AREA, 2, 0.5);
@@ -263,7 +264,9 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
       const alt = (pa) => { const P = { ...GRADES[0].params, pcdAtrial: pa }; return [integ(solveCond(P)), integ(solveCond(P, { vol: 1000 }))]; };
       const [q0, q1] = alt(0.25), [z0, z1] = alt(0);
       check('README: with a share of 0.25 the normal systolic integral changes by less than 1% and the ratio falls from 1.21 to 1.04', Math.abs(q1[0] / q0[0] - 1) < 0.01 && (q0[0] / q0[1]).toFixed(2) === '1.21' && (q1[0] / q1[1]).toFixed(2) === '1.04', `${(q0[0] / q0[1]).toFixed(3)} ${(q1[0] / q1[1]).toFixed(3)}`);
-      check('limitations: with no share of the ventricular volume change the normal ratio of the integrals falls with 1 L', z1[0] / z1[1] < z0[0] / z0[1] - 0.1, `${(z0[0] / z0[1]).toFixed(2)} ${(z1[0] / z1[1]).toFixed(2)}`); }
+      check('limitations: with no share of the ventricular volume change the normal ratio of the integrals falls with 1 L', z1[0] / z1[1] < z0[0] / z0[1] - 0.1, `${(z0[0] / z0[1]).toFixed(2)} ${(z1[0] / z1[1]).toFixed(2)}`);
+      const [u0, u1] = alt(1);
+      check('README: with a share of 1 the normal ratio of the integrals rises from 1.93 to 3.31 with 1 L', (u0[0] / u0[1]).toFixed(2) === '1.93' && (u1[0] / u1[1]).toFixed(2) === '3.31', `${(u0[0] / u0[1]).toFixed(3)} ${(u1[0] / u1[1]).toFixed(3)}`); }
     // README: the pericardial pressure over the ventricles falls with ejection and rises with filling, and its
     // swing over the beat grows after a volume load
     const swing = (sol) => Math.max(...sol.r.rec.Ppcd) - Math.min(...sol.r.rec.Ppcd);
@@ -273,6 +276,7 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
     check('limitations: 1 L lowers the systolic fraction in grades I, III and IV, and 1 L removed raises it in every grade', [1, 3, 4].every((g) => f2(fr1[g]) < f2(fr0[g])) && frDry.every((v, g) => f2(v) > f2(fr0[g])), fr0.map(f2).join(' ') + ' → ' + fr1.map(f2).join(' ') + ' | ' + frDry.map(f2).join(' '));
     check('limitations: in grade II the systolic fraction reads 0.50 before and after 1 L', f2(fr0[2]) === '0.50' && f2(fr1[2]) === '0.50', `${fr0[2].toFixed(3)} ${fr1[2].toFixed(3)}`);
     check('limitations: in grade I the systolic fraction falls from 0.67 to 0.59 with 1 L', f2(fr0[1]) === '0.67' && f2(fr1[1]) === '0.59', `${fr0[1].toFixed(3)} ${fr1[1].toFixed(3)}`);
+    check('limitations: in the normal ventricle the systolic fraction rises from 0.61 to 0.62 with 1 L while mean LA pressure rises', f2(fr0[0]) === '0.61' && f2(fr1[0]) === '0.62' && readout(wetSol[0]).LAP > O[0].LAP + 4, `${fr0[0].toFixed(3)} ${fr1[0].toFixed(3)}`);
     q('limitations: share of the ventricular volume change followed by the pericardium over the atria, normal ventricle', GRADES[0].params.pcdAtrial, 0.5, 0);
     check('limitations: the share is one quarter in grades I–IV', GRADES.slice(1).every((g) => g.params.pcdAtrial === 0.25));
     q('README: normal LA reservoir strain (%)', e[0].LARS, 40, 0.5); }
