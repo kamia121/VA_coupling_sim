@@ -198,6 +198,10 @@ The consequences panel already covers congestion, low output and hypotension, so
 4. Placement: a page of its own, `icu.html` (decided).
 5. Whether the guideline statements on Vp are worth a library request for the full texts, since none could be verified: open. The ICU page cites none of them.
 
+## Later change: the septic patients are on norepinephrine
+
+The septic rows of Tables 1 and 2 are the design-time values, with the Simulator's septic presets run unchanged on the Diastolic lab's solver. That solver takes the baroreflex set point from each patient's own open-loop MAP, so those two patients had a MAP of 47 mmHg (septic cardiomyopathy) and 38 mmHg (vasoplegia with τ 60 ms), which the page did not display. With the inotrope and 0.5 to 1 L removed, the vasoplegic patient's diastolic pressure fell to 16 to 18 mmHg and the engine's coronary supply and demand rule made the LV ischemic (EF 53% to 54%, Vp 39 cm/s). Since 2026-12-25 both are simulated on the Shock lab's norepinephrine (`onNorepinephrine` in `vpcore.js`) at 0.12 and 0.2 µg/kg/min, the lowest rates on that lab's 0.02 step with a MAP of 65 mmHg or more. Septic cardiomyopathy then has an EF of 37%, a mean LA pressure of 11 mmHg and a Vp of 47 cm/s, and the vasoplegic patient an EF of 70%, a Vp of 48 cm/s and a lateral e′ of 7.0 cm/s. No ventricle is ischemic in any of the 100 states of the page, and the page shows arterial pressure and heart rate. The current values are recomputed in `tests/vp.test.mjs`.
+
 ## References
 
 Each PMID was checked on PubMed.
