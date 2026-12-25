@@ -1,5 +1,5 @@
 // Advanced page: each mechanism drawn with the switch on (green) and off (gray), from the same engine.
-import { simulate, cardiacPhases } from './engine.js';
+import { simulate, cardiacPhases, NORMAL } from './engine.js';
 import { presetById } from './presets.js';
 import { drawPlot, niceMax, swatch } from './plot.js';
 import { initScenarioCards } from './figures.js';
@@ -52,7 +52,7 @@ const FIGS = [
   ['base', 'ra', ['Normal heart, on', {}], ['Normal heart, off', { baseDescent: 0 }], ['raX', 'raV', 'rap']],
   ['relax', 'lv', ['HFpEF at 102/min, τ 59 ms', P('hfpefTachy')], ['Same heart, τ 35 ms', { ...P('hfpefTachy'), tau: 0.035 }], ['tau', 'minlvp', 'lvedv', 'lap', 'sv', 'co', 'hr']],
   ['ffr', 'lv', ['130/min, force–frequency on', { hr: 130, baro: 0 }], ['130/min, off', { hr: 130, baro: 0, ffr: 0 }], ['lvees', 'sv', 'co', 'map']],
-  ['baro', 'lv', ['Vasodilator, reflex on', { svr: 0.665 }], ['Vasodilator, reflex off', { svr: 0.665, baro: 0 }], ['map', 'hr', 'svr', 'lvees', 'co']],
+  ['baro', 'lv', ['Vasodilator, reflex on', { svr: 0.7 * NORMAL.svr }], ['Vasodilator, reflex off', { svr: 0.7 * NORMAL.svr, baro: 0 }], ['map', 'hr', 'svr', 'lvees', 'co']],
   ['coronary', 'rv', ['PE at 15 WU, coronary on', P('peIschemia')], ['Same load, coronary off', { ...P('peIschemia'), coronary: 0 }], ['rvees', 'supR', 'rveesea', 'mpap', 'rap', 'co', 'map']],
 ];
 

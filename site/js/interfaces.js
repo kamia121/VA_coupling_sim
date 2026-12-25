@@ -1,6 +1,6 @@
 // Interfaces page: Guyton venous-return figure and the DO2–VO2 figure, both computed from the model,
 // and the bedside calculators (arithmetic only).
-import { simulate } from './engine.js';
+import { simulate, NORMAL } from './engine.js';
 import { oxygen, O2 } from './oxygen.js';
 import { drawPlot, swatch } from './plot.js';
 import { SHOCK_BY } from './shockcore.js';
@@ -14,8 +14,8 @@ export function guyton() {
   const cs = SHOCK_BY.cardiogenic.params;
   const sweep = (p) => [300, 450, 600, 750, 900, 1050, 1200, 1400].map((v) => simulate({ ...p, vStressed: v, baro: 0 }))
     .map((r) => [r.hemo.RAP, r.hemo.CO]);
-  const pts = [['Stressed volume −200 mL', 505], ['Normal', 705], ['Stressed volume +300 mL', 1005]].map(([name, v]) => {
-    const r = simulate({ vStressed: v, baro: 0 });
+  const pts = [['Stressed volume −200 mL', -200], ['Normal', 0], ['Stressed volume +300 mL', 300]].map(([name, dv]) => {
+    const r = simulate({ vStressed: NORMAL.vStressed + dv, baro: 0 });
     return { name, rap: r.hemo.RAP, co: r.hemo.CO, pmsf: r.hemo.Pmsf, rvr: r.hemo.Rvr };
   });
   const heart = { lvEes: cs.lvEes, lvV0: cs.lvV0, lvBeta: cs.lvBeta, kFFR: 0 };

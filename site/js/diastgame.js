@@ -30,7 +30,7 @@ export const RATE_SET = 80;     // /min, the mean ventricular rate that rate con
 // Nitroglycerin. Arteriolar dilation lowers SVR by a fifth, and venodilation moves 300 mL out of the
 // stressed volume, or as much of it as lies above the model's floor (below); the baroreflex is left
 // intact, as it is in a patient given the drug. The venous term
-// was set so that the congested grade II patient's mean LA pressure falls by 4.2 mmHg. In VMAC, PAWP at
+// was set so that the congested grade II patient's mean LA pressure falls by 3.9 mmHg. In VMAC, PAWP at
 // 3 hours had fallen by 3.8 ± 5.3 mmHg with nitroglycerin and by 2 ± 4.2 mmHg with placebo, each added
 // to standard care (P = .09 for the difference; VMAC Publication Committee 2002).
 export const NTG = { svrX: 0.8, venous: 300 };

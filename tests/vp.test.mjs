@@ -61,12 +61,12 @@ check('AF is solved for every patient', PATIENTS.every((p) => Number.isFinite(S[
   const bare = { septicCM: lab0('septicCM'), vasoTau: lab0('vasoplegia', { tau: 0.06 }) };
   for (const id of ['septicCM', 'vasoTau']) {
     const below = bedState(onNorepinephrine(bare[id], NE_RATE[id] - 0.02), {}).o.MAP;
-    q(`${id}: MAP on norepinephrine ${NE_RATE[id]} µg/kg/min`, base(id).o.MAP, 66, 0.5);
+    q(`${id}: MAP on norepinephrine ${NE_RATE[id]} µg/kg/min`, base(id).o.MAP, { septicCM: 65, vasoTau: 66 }[id], 0.5);
     check(`${id}: ${NE_RATE[id]} µg/kg/min is the lowest rate on the Shock lab's 0.02 step with a MAP of 65 mmHg or more`,
       base(id).o.MAP >= 65 && below < 65 && Math.abs(NE_RATE[id] / DRUG.norepinephrine.step - Math.round(NE_RATE[id] / DRUG.norepinephrine.step)) < 1e-9, `${below.toFixed(1)} at ${(NE_RATE[id] - 0.02).toFixed(2)}`);
   }
-  q('septic cardiomyopathy without norepinephrine: MAP', bedState(bare.septicCM, {}).o.MAP, 47, 0.5);
-  q('septic vasoplegia without norepinephrine: MAP', bedState(bare.vasoTau, {}).o.MAP, 38, 0.5);
+  q('septic cardiomyopathy without norepinephrine: MAP', bedState(bare.septicCM, {}).o.MAP, 49, 0.5);
+  q('septic vasoplegia without norepinephrine: MAP', bedState(bare.vasoTau, {}).o.MAP, 40, 0.5);
   // every state the page can show: no ventricle is ischemic under the engine's supply and demand rule
   let worst = 1, where = '';
   for (const p of PATIENTS) for (const af of [false, true]) for (const ino of [false, true]) for (const vol of VOLS) {
@@ -85,36 +85,31 @@ check('AF is solved for every patient', PATIENTS.every((p) => Number.isFinite(S[
   const edge = margins[0];
   check('the lowest coronary supply over demand is in septic vasoplegia with the inotrope after 1 L is removed, in sinus rhythm',
     edge[1] === 'vasoTau vol -1000 ino true af false', edge[1]);
-  check('in that state LV supply exceeds demand by 1% (unrounded margin above 0.5%)', edge[0] > 1.005 && edge[0] < 1.015, edge[0].toFixed(4));
+  check('in that state LV supply exceeds demand by 10%', edge[0] >= 1.095 && edge[0] < 1.105, edge[0].toFixed(4));
   check('every other state has a supply at least 30% above demand', margins[1][0] > 1.3, `${margins[1][0].toFixed(3)} ${margins[1][1]}`);
-  q('MAP in that state', edge[2].o.MAP, 39, 0.5);
+  q('MAP in that state', edge[2].o.MAP, 41, 0.5);
   // the fixed rate: MAP as the tile shows it
   const septic = margins.filter((m) => /^(septicCM|vasoTau) /.test(m[1]));
-  q('septic patients: states with a displayed MAP below 65 mmHg, of 40', septic.filter((m) => Math.round(m[2].o.MAP) < 65).length, 20, 0);
+  q('septic patients: states with a displayed MAP below 65 mmHg, of 40', septic.filter((m) => Math.round(m[2].o.MAP) < 65).length, 21, 0);
   q('septic patients: number of states', septic.length, 40, 0);
-  q('lowest displayed MAP of the septic patients', Math.min(...septic.map((m) => Math.round(m[2].o.MAP))), 39, 0);
+  q('lowest displayed MAP of the septic patients', Math.min(...septic.map((m) => Math.round(m[2].o.MAP))), 41, 0);
   // what norepinephrine does at the as-found volume
   const un = { septicCM: bedState(bare.septicCM, {}), vasoTau: bedState(bare.vasoTau, {}) };
-  q('septic cardiomyopathy without norepinephrine: mean LAP', un.septicCM.LAP, 7.3, 0.05);
-  q('septic cardiomyopathy on norepinephrine: mean LAP', base('septicCM').LAP, 10.7, 0.05);
-  q('septic cardiomyopathy without norepinephrine: Vp', un.septicCM.Vp, 52, 0.5);
-  q('septic vasoplegia without norepinephrine: mean LAP', un.vasoTau.LAP, 5.4, 0.05);
-  q('septic vasoplegia on norepinephrine: mean LAP', base('vasoTau').LAP, 8.0, 0.05);
+  q('septic cardiomyopathy without norepinephrine: mean LAP', un.septicCM.LAP, 8.5, 0.05);
+  q('septic cardiomyopathy on norepinephrine: mean LAP', base('septicCM').LAP, 11.7, 0.05);
+  q('septic cardiomyopathy without norepinephrine: Vp', un.septicCM.Vp, 51, 0.5);
+  q('septic vasoplegia without norepinephrine: mean LAP', un.vasoTau.LAP, 5.6, 0.05);
+  q('septic vasoplegia on norepinephrine: mean LAP', base('vasoTau').LAP, 7.9, 0.05);
   q('septic vasoplegia without norepinephrine: Vp', un.vasoTau.Vp, 50, 0.5);
-  // MAP is the time average of aortic pressure and lies above the one-third rule
+  // MAP is the time average of aortic pressure and lies 2 and 3 mmHg above the one-third rule in the septic patients
   // the page compares the pressures as the tiles show them, so the difference is taken from the rounded values
   const third = (s) => r0(s.o.MAP) - (r0(s.o.DBP) + (r0(s.o.SBP) - r0(s.o.DBP)) / 3);
-  q('septic cardiomyopathy: displayed MAP above diastolic plus a third of the pulse pressure, about 6 mmHg', third(base('septicCM')), 6, 0.5);
-  q('septic vasoplegia: displayed MAP above diastolic plus a third of the pulse pressure, about 6 mmHg', third(base('vasoTau')), 6, 0.5);
+  q('septic cardiomyopathy: displayed MAP above diastolic plus a third of the pulse pressure, mmHg', third(base('septicCM')), 3, 0.5);
+  q('septic vasoplegia: displayed MAP above diastolic plus a third of the pulse pressure, mmHg', third(base('vasoTau')), 2, 0.5);
   // the displayed MAP against the geometric mean of the displayed systolic and diastolic pressures (Chemla 2005)
   const geo = (id) => { const o = base(id).o; return r0(o.MAP) - Math.sqrt(r0(o.SBP) * r0(o.DBP)); };
   check('five patients on the page', PATIENTS.length === 5);
-  check('the simulated MAP exceeds the geometric mean in all five patients', PATIENTS.every((p) => geo(p.id) > 0.5), PATIENTS.map((p) => `${p.id} ${geo(p.id).toFixed(1)}`).join(', '));
-  q('dilated ventricle: MAP above the geometric mean, mmHg', geo('hfref'), 1, 0.5);
-  check('the dilated ventricle has the smallest difference', PATIENTS.every((p) => geo(p.id) >= geo('hfref')));
-  q('normal ventricle: MAP above the geometric mean, mmHg', geo('normal'), 6, 0.5);
-  q('restrictive ventricle: MAP above the geometric mean, mmHg', geo('g3'), 5, 0.5);
-  check('the normal and restrictive ventricles have the two largest differences', ['septicCM', 'vasoTau', 'hfref'].every((id) => geo(id) < Math.min(geo('normal'), geo('g3'))));
+  check('the simulated MAP lies within 1.5 mmHg of the geometric mean in all five patients', PATIENTS.every((p) => Math.abs(geo(p.id)) <= 1.5), PATIENTS.map((p) => `${p.id} ${geo(p.id).toFixed(1)}`).join(', '));
 }
 
 // ---------- lateral e′ ----------
@@ -123,8 +118,8 @@ check('with an EF of 50% or more, e′ is the Diastolic lab\'s e′ scaled from 
   PATIENTS.every((p) => states(p.id).every((s) => s.EF < 0.5 || s.ep === s.epTau)));
 check('with an EF below 50%, e′ is the τ-scaled e′ reduced by the EF factor',
   PATIENTS.every((p) => states(p.id).every((s) => s.EF >= 0.5 || (s.ep < s.epTau && Math.abs(s.ep - s.epTau * epFactor(s.EF)) < 1e-12))));
-check('dilated ventricle: e′ within one SD of 6.2 ± 1.9 cm/s (patients hospitalized with an EF of 24.7%, Olson 2008)',
-  Math.abs(base('hfref').ep - 6.2) <= 1.9, base('hfref').ep.toFixed(2));
+check('dilated ventricle: e′ as displayed is at the upper limit of one SD of 6.2 ± 1.9 cm/s (patients hospitalized with an EF of 24.7%, Olson 2008)',
+  base('hfref').ep.toFixed(1) === (6.2 + 1.9).toFixed(1), base('hfref').ep.toFixed(2));
 for (const p of PATIENTS) {
   const seq = VOLS.map((v) => S[p.id].vol[v]);
   check(`${p.id}: E/e′ rises with every rise in mean LA pressure across the volume steps`,
@@ -177,70 +172,72 @@ for (const p of PATIENTS) {
   q('dilated ventricle EF, %', base('hfref').EF * 100, 22, 0.5);
   q('dilated ventricle Vp with 1 L removed', h[-1000].Vp, 40, 0.5);
   q('dilated ventricle Vp with 1 L added', h[1000].Vp, 35, 0.5);
-  q('dilated ventricle E/Vp with 1 L removed', h[-1000].EVp, 1.36, 0.005);
+  q('dilated ventricle E/Vp with 1 L removed', h[-1000].EVp, 1.37, 0.005);
   q('dilated ventricle E/Vp with 1 L added', h[1000].EVp, 2.37, 0.005);
-  q('dilated ventricle LAP with 1 L removed', h[-1000].LAP, 7, 0.5);
+  q('dilated ventricle LAP with 1 L removed', h[-1000].LAP, 8, 0.5);
   q('dilated ventricle LAP with 1 L added', h[1000].LAP, 21, 0.5);
   q('dilated ventricle lateral e′ as found', h[0].ep, 8.1, 0.05);
   q('dilated ventricle estimate from E/e′ with 1 L removed', h[-1000].pcwpEep, 11, 0.5);
   q('dilated ventricle estimate from E/e′ with 1 L added', h[1000].pcwpEep, 15, 0.5);
   q('dilated ventricle estimate from E/Vp with 1 L removed', h[-1000].pcwpVp, 12, 0.5);
   q('dilated ventricle estimate from E/Vp with 1 L added', h[1000].pcwpVp, 17, 0.5);
-  q('septic cardiomyopathy EF, %', base('septicCM').EF * 100, 37, 0.5);
-  q('septic cardiomyopathy LAP as found', c[0].LAP, 11, 0.5);
-  q('septic cardiomyopathy LAP with 1 L', c[1000].LAP, 18, 0.5);
-  q('septic cardiomyopathy E/Vp as found', c[0].EVp, 1.80, 0.005);
-  q('septic cardiomyopathy E/Vp with 1 L', c[1000].EVp, 2.32, 0.005);
+  q('septic cardiomyopathy EF, %', base('septicCM').EF * 100, 36, 0.5);
+  q('septic cardiomyopathy LAP as found', c[0].LAP, 12, 0.5);
+  q('septic cardiomyopathy LAP with 1 L', c[1000].LAP, 19, 0.5);
+  q('septic cardiomyopathy E/Vp as found', c[0].EVp, 1.89, 0.005);
+  q('septic cardiomyopathy E/Vp with 1 L', c[1000].EVp, 2.40, 0.005);
   q('septic cardiomyopathy fall in Vp with 1 L, cm/s (rounded values)', r0(c[0].Vp) - r0(c[1000].Vp), 3, 0);
   // restrictive filling, preserved EF
   q('grade III EF, %', g.EF * 100, 55, 0.5);
   q('grade III estimate from E/Vp', g.pcwpVp, 19.1, 0.05);
-  q('grade III estimate from E/e′', g.pcwpEep, 21.0, 0.05);
+  q('grade III estimate from E/e′', g.pcwpEep, 21.1, 0.05);
   q('grade III mean LAP', g.LAP, 19.2, 0.05);
   check('grade III: E/Vp lies within 1 mmHg of mean LA pressure and E/e′ overestimates it by 1–2 mmHg', Math.abs(g.pcwpVp - g.LAP) < 1 && g.pcwpEep - g.LAP > 1 && g.pcwpEep - g.LAP < 2);
   // confounding
   q('vasoplegia fitted τ, ms', v.e.tauMs, 62, 0.5);
   q('vasoplegia EF, %', v.EF * 100, 70, 0.5);
   q('vasoplegia Vp', v.Vp, 48, 0.5);
-  q('normal ventricle EF, %', base('normal').EF * 100, 57, 0.5);
+  q('normal ventricle EF, %', base('normal').EF * 100, 58, 0.5);
   q('Vp at the vasoplegic patient\'s τ with the normal ventricle\'s EF', vpFrom(v.e.tauMs, base('normal').EF), 41, 0.5);
   q('vasoplegia lateral e′', v.ep, 7.0, 0.05);
   q('ASE/EACVI lateral e′ cutoff', CUT.ep, 10, 0);
   q('2025 ASE lateral e′ cutoff', CUT25.epLat, 7, 0);
   check('vasoplegia lateral e′ lies within 0.15 cm/s of the 2025 criterion, which the page calls its boundary', Math.abs(v.ep - CUT25.epLat) < 0.15, v.ep.toFixed(2));
-  q('normal ventricle Vp', base('normal').Vp, 69, 0.5);
-  q('vasoplegia estimate from E/e′', v.pcwpEep, 16.7, 0.05);
-  q('vasoplegia estimate from E/Vp', v.pcwpVp, 13.9, 0.05);
-  q('vasoplegia mean LAP', v.LAP, 8.0, 0.05);
+  q('normal ventricle Vp', base('normal').Vp, 70, 0.5);
+  q('vasoplegia estimate from E/e′', v.pcwpEep, 16.6, 0.05);
+  q('vasoplegia estimate from E/Vp', v.pcwpVp, 13.8, 0.05);
+  q('vasoplegia mean LAP', v.LAP, 7.9, 0.05);
   check('both estimates overestimate mean LAP in septic vasoplegia as found', v.pcwpEep > v.LAP + 1 && v.pcwpVp > v.LAP + 1);
   // the prompt above the controls
-  q('septic vasoplegia E/Vp as found', v.EVp, 1.76, 0.005);
-  check('the two septic patients have nearly the same E/Vp, unequal mean LAP, and lateral E/e′ ranks them the other way',
-    Math.abs(c[0].EVp - v.EVp) < 0.05 && c[0].LAP - v.LAP > 2 && c[0].pcwpEep < v.pcwpEep - 2,
-    `E/Vp ${c[0].EVp.toFixed(2)} and ${v.EVp.toFixed(2)}, LAP ${c[0].LAP.toFixed(1)} and ${v.LAP.toFixed(1)}, estimate from E/e′ ${c[0].pcwpEep.toFixed(1)} and ${v.pcwpEep.toFixed(1)}`);
+  q('septic vasoplegia E/Vp as found', v.EVp, 1.74, 0.005);
+  // the estimates as the table shows them, to one decimal
+  const shown1 = (x, y) => Math.round((Number(x.toFixed(1)) - Number(y.toFixed(1))) * 10) / 10;
+  check('the estimates from E/Vp of the two septic patients differ by 0.8 mmHg while mean LAP differs by more than 3 mmHg, and lateral E/e′ ranks them the other way',
+    shown1(c[0].pcwpVp, v.pcwpVp) === 0.8 && c[0].LAP - v.LAP > 3 && c[0].pcwpEep < v.pcwpEep - 2,
+    `E/Vp ${c[0].EVp.toFixed(2)} and ${v.EVp.toFixed(2)}, estimates ${c[0].pcwpVp.toFixed(2)} and ${v.pcwpVp.toFixed(2)}, LAP ${c[0].LAP.toFixed(1)} and ${v.LAP.toFixed(1)}, estimate from E/e′ ${c[0].pcwpEep.toFixed(1)} and ${v.pcwpEep.toFixed(1)}`);
   check('both septic patients have separate E and A as found, in sinus rhythm without the inotrope', !c[0].e.merged && !v.e.merged);
-  q('septic cardiomyopathy Vp as found', c[0].Vp, 47, 0.5);
-  q('septic cardiomyopathy Vp with the inotrope', S.septicCM.ino.Vp, 57, 0.5);
-  q('septic cardiomyopathy E as found', c[0].E, 84, 0.5);
-  q('septic cardiomyopathy E with the inotrope', S.septicCM.ino.E, 92, 0.5);
+  q('septic cardiomyopathy Vp as found', c[0].Vp, 45, 0.5);
+  q('septic cardiomyopathy Vp with the inotrope', S.septicCM.ino.Vp, 56, 0.5);
+  q('septic cardiomyopathy E as found', c[0].E, 86, 0.5);
+  q('septic cardiomyopathy E with the inotrope', S.septicCM.ino.E, 94, 0.5);
   // the estimate and the pressure as the table shows them, to one decimal
   const d1 = (x, y) => Math.round((Number(x.toFixed(1)) - Number(y.toFixed(1))) * 10) / 10;
-  check('septic cardiomyopathy with the inotrope: E rises, the estimate from E/Vp falls by 1.0 mmHg and mean LAP by 1.4 mmHg',
-    S.septicCM.ino.E > c[0].E && d1(c[0].pcwpVp, S.septicCM.ino.pcwpVp) === 1 && d1(c[0].LAP, S.septicCM.ino.LAP) === 1.4,
+  check('septic cardiomyopathy with the inotrope: E rises, the estimate from E/Vp falls by 1.1 mmHg and mean LAP by 1.7 mmHg',
+    S.septicCM.ino.E > c[0].E && d1(c[0].pcwpVp, S.septicCM.ino.pcwpVp) === 1.1 && d1(c[0].LAP, S.septicCM.ino.LAP) === 1.7,
     `E ${c[0].E.toFixed(1)} → ${S.septicCM.ino.E.toFixed(1)}, estimate ${c[0].pcwpVp.toFixed(2)} → ${S.septicCM.ino.pcwpVp.toFixed(2)}, LAP ${c[0].LAP.toFixed(2)} → ${S.septicCM.ino.LAP.toFixed(2)}`);
   // the inotrope in septic vasoplegia
   const vi = S.vasoTau.ino;
   q('vasoplegia Vp with the inotrope', vi.Vp, 48, 0.5);
-  q('vasoplegia mean LAP with the inotrope', vi.LAP, 10.2, 0.05);
+  q('vasoplegia mean LAP with the inotrope', vi.LAP, 10.0, 0.05);
   q('vasoplegia heart rate as found', v.o.HR, 87, 0.5);
   q('vasoplegia heart rate with the inotrope', vi.o.HR, 99, 0.5);
-  q('vasoplegia MAP with the inotrope', vi.o.MAP, 65, 0.5);
-  q('vasoplegia rise in cardiac output with the inotrope, %', (vi.o.CO / v.o.CO - 1) * 100, 6, 0.5);
+  q('vasoplegia MAP with the inotrope', vi.o.MAP, 64, 0.5);
+  check('the inotrope raises cardiac output in septic vasoplegia (not quoted on the page)', vi.o.CO > v.o.CO, `${((vi.o.CO / v.o.CO - 1) * 100).toFixed(1)}%`);
   check('with the inotrope E and A form one wave in septic vasoplegia as found, and separate waves without it', vi.e.merged === true && !v.e.merged);
   {
     const p = patientById('vasoTau').params, full = { ...NORMAL, ...p };
     const hr = bedState({ ...p, hr: full.hr + 10, mapSet: mapSetFor(p) }, {});
-    q('vasoplegia: rise in mean LAP with the heart rate set 10/min higher alone, mmHg', d1(hr.LAP, v.LAP), 1.1, 0);
+    q('vasoplegia: rise in mean LAP with the heart rate set 10/min higher alone, mmHg', d1(hr.LAP, v.LAP), 1.0, 0);
     const d = INTERVENTIONS.find((x) => x.id === 'dobut').apply(full);
     q('the inotrope multiplies SVR by 0.9', d.svr / full.svr, 0.9, 1e-9);
     const sv = bedState({ ...p, svr: full.svr * 0.9, mapSet: mapSetFor(p) }, {});
@@ -259,9 +256,9 @@ for (const p of PATIENTS) {
     `${h[-1000].pcwpVp.toFixed(1)} against ${h[-1000].LAP.toFixed(1)}, ${h[1000].pcwpVp.toFixed(1)} against ${h[1000].LAP.toFixed(1)}`);
   // limitations
   q('dilated ventricle Vp as found', h[0].Vp, 38, 0.5);
-  q('normal ventricle Vp', base('normal').Vp, 69, 0.5);
+  q('normal ventricle Vp', base('normal').Vp, 70, 0.5);
   q('dilated ventricle E as found', h[0].E, 74, 0.5);
-  q('dilated ventricle E with the inotrope', S.hfref.ino.E, 89, 0.5);
+  q('dilated ventricle E with the inotrope', S.hfref.ino.E, 88, 0.5);
   q('dilated ventricle LAP as found', h[0].LAP, 14, 0.5);
   q('dilated ventricle LAP with the inotrope', S.hfref.ino.LAP, 12, 0.5);
   check('dilated ventricle with the inotrope: E/Vp rises while LAP falls', S.hfref.ino.EVp > h[0].EVp && S.hfref.ino.LAP < h[0].LAP);

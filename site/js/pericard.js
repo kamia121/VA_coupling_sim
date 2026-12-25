@@ -11,7 +11,7 @@ export const CASES = {
   normal: { label: 'Normal pericardium', params: {} },
   tamponade: { label: 'Pericardial effusion', params: { pcdFluid: 230 } },
   // fluid retention (a larger stressed volume) raises the venous pressure that a stiff shell would otherwise leave near normal
-  constriction: { label: 'Constrictive pericarditis', params: { vStressed: 1150, pcdV0: 245, pcdLambda: 0.15, pcdP0: 1.0 } },
+  constriction: { label: 'Constrictive pericarditis', params: { vStressed: 1220, pcdV0: 245, pcdLambda: 0.15, pcdP0: 1.0 } },
   restriction: { label: 'Restrictive cardiomyopathy', params: { lvBeta: 0.075, lvA: 0.6, rvBeta: 0.05 } },
 };
 
