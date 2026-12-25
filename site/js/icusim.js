@@ -21,7 +21,7 @@ function seg(host, items, current, onPick) {
 
 export function initIcu() {
   // ep: manual lateral e′ in cm/s, or null for e′ scaled from τ and EF
-  const S = { pt: 'septicCM', vol: 0, ino: false, af: false, annulus: true, ep: null, nyqShare: MM.nyqShare, show: true };
+  const S = { pt: 'hfref', vol: 0, ino: false, af: false, annulus: true, ep: null, nyqShare: MM.nyqShare, show: true };
   const cache = new Map();
   const state = (vol) => {
     const k = `${S.pt}|${vol}|${S.ino}|${S.af}`;
@@ -69,15 +69,17 @@ export function initIcu() {
   function tiles() {
     const s = cur;
     const t = (k, v, sub, off = false) => `<div class="tile${off ? ' off' : ''}"><div class="tile-v">${v}</div><div class="tile-k">${k} <span>${sub}</span></div></div>`;
+    // The simulated pressure and its two estimates lead, as values, so the comparison shows on a narrow screen,
+    // where the tile captions are hidden.
     $('#icu-tiles').innerHTML = [
       t('Mean LA pressure', `${f(s.LAP, 1)} mmHg`, 'model value'),
-      t('Ejection fraction', `${f(s.EF * 100)}%`, `τ ${f(s.e.tauMs)} ms`),
+      t('Estimate from E/Vp', `${f(s.pcwpVp, 1)} mmHg`, `E/Vp ${f(s.EVp, 2)}`),
+      S.annulus
+        ? t('Estimate from lateral E/e′', `${f(s.pcwpEep, 1)} mmHg`, `E/e′ ${f(s.Eep, 1)}, e′ ${f(s.ep, 1)} cm/s ${s.epManual ? 'set by hand' : 'scaled from τ and EF'}`)
+        : t('Estimate from lateral E/e′', 'not recordable', 'annular velocities unavailable', true),
       t('Mitral E', `${f(s.E)} cm/s`, S.af ? 'mean of irregular beats' : 'peak early velocity'),
       t('Vp', `${f(s.Vp)} cm/s`, 'scaled from τ and EF'),
-      t('E/Vp', f(s.EVp, 2), `LA pressure estimate ${f(s.pcwpVp, 1)} mmHg`),
-      S.annulus
-        ? t('Lateral E/e′', f(s.Eep, 1), `e′ ${f(s.ep, 1)} cm/s, ${s.epManual ? 'manual' : 'scaled from τ and EF'}; estimate ${f(s.pcwpEep, 1)} mmHg`)
-        : t('Lateral E/e′', 'not recordable', 'annular velocities unavailable', true),
+      t('Ejection fraction', `${f(s.EF * 100)}%`, `τ ${f(s.e.tauMs)} ms`),
     ].join('');
   }
 
