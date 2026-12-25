@@ -4,7 +4,7 @@ import { simulate } from '../site/js/engine.js';
 import { DRUGS, DRUG, combine, kinetics } from '../site/js/pharm.js';
 import { oxygen, lactateStep, perfusion, O2 } from '../site/js/oxygen.js';
 import { SHOCK, createPatient, advance, setDrug, give, setBleed, setUF, action, interfaces } from '../site/js/shockcore.js';
-import { CASES, BUDGET, start, step, status, elapsed } from '../site/js/shockgame.js';
+import { CASES, CASE_BY, BUDGET, HOLD, start, step, stop, status, elapsed, apply, canAct, review, replay } from '../site/js/shockgame.js';
 
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -129,51 +129,130 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   Object.assign(_pac.st, { atr: 'sinus', pos: 'ra', challenge: null }); _pac.buildBeat();
 }
 
-// ---------- cases: a goal, limits and a time budget ----------
-// Each case must have a treatment that reaches the goal within the budget without crossing a limit,
-// and the harmful or ineffective choices it is meant to teach must not count as solved.
+// ---------- cases: goals, limits and a time budget ----------
+// Each case starts away from its goal, has a reference sequence that reaches it without crossing a
+// limit, and does not count the harmful or ineffective choices it teaches as solved. Every sentence
+// of the review that quotes a value or a direction is checked against the values of that run.
 {
-  const D = (id, r) => (pt) => setDrug(pt, id, r), Gv = (k) => (pt) => give(pt, k), A = (k) => (pt) => action(pt, k);
-  const play = (id, plan) => {
-    const g = start(id);
-    for (let t = 0; t < BUDGET; t++) { for (const [m, fn] of plan) if (m === t) fn(g.pt); step(g, 1); }
-    return { g, st: status(g) };
+  const drug = (id, rate) => ({ k: 'drug', id, rate }), fluid = { k: 'give', kind: 'crystalloid' }, blood = { k: 'give', kind: 'blood' };
+  const act = (id) => ({ k: 'act', id }), uf = (v) => ({ k: 'uf', v });
+  const KEY = { 'map': 'map', 'cardiac index': 'ci', 'cvp': 'cvp', 'mean la pressure': 'lap', 'scvo₂': 'scvo2', 'lactate': 'lac',
+    'lv ea/ees': 'ea', 'rv ees/ea': 'rv', 'hemoglobin': 'hb', 'heart rate': 'hr' };
+  const NAMES = 'MAP|[Cc]ardiac index|CVP|[Mm]ean LA pressure|ScvO₂|[Ll]actate|LV Ea/Ees|RV Ees/Ea|[Hh]emoglobin|[Hh]eart rate';
+  // Sentences of the form "X rose from A to B", "X fell from A to B", "X stayed at B" and
+  // "X is B ..., against A at takeover" must match the values at takeover and at the end of the run.
+  const wrong = (g) => {
+    const r = review(g), st = status(g), bad = [], n = (v) => parseFloat(v);
+    for (const text of r.points) {
+      for (const m of text.matchAll(new RegExp(`(${NAMES}) (rose|fell) from ([\\d.]+) to ([\\d.]+)`, 'g'))) {
+        const k = KEY[m[1].toLowerCase()], a = n(m[3]), b = n(m[4]);
+        if (a !== g.s0[k] || b !== st.s[k] || (m[2] === 'rose') !== (b > a)) bad.push(m[0]);
+      }
+      for (const m of text.matchAll(new RegExp(`(${NAMES}) stayed at ([\\d.]+)`, 'g'))) {
+        const k = KEY[m[1].toLowerCase()];
+        if (n(m[2]) !== st.s[k] || g.s0[k] !== st.s[k]) bad.push(m[0]);
+      }
+      for (const m of text.matchAll(new RegExp(`(${NAMES}) is ([\\d.]+)[^.]*?, against ([\\d.]+) at takeover`, 'g'))) {
+        const k = KEY[m[1].toLowerCase()];
+        if (n(m[2]) !== st.s[k] || n(m[3]) !== g.s0[k]) bad.push(m[0]);
+      }
+    }
+    for (const [name, a, b] of r.rows) { const k = KEY[name.toLowerCase()]; if (n(a) !== g.s0[k] || n(b) !== st.s[k]) bad.push(`row ${name}`); }
+    return bad;
   };
-  const tell = (st) => `MAP ${st.s.map}, CI ${st.s.ci}, LAP ${st.s.lap}, ScvO2 ${st.s.scvo2}, lactate ${st.s.lac}, Ea/Ees ${st.s.ea}`;
-  check('cases: six patients, each with at least one goal', CASES.length === 6 && CASES.every((c) => c.goals.length >= 1 && SHOCK.some((s) => s.id === c.id)));
+  const tell = (g) => { const s = status(g).s; return `${g.end} at ${Math.round(elapsed(g))} min, MAP ${s.map}, CI ${s.ci}, LAP ${s.lap}, ScvO2 ${s.scvo2}, lactate ${s.lac}, Ea/Ees ${s.ea}`; };
+  const all = [];
+  const play = (id, plan, opt) => { const g = replay(id, plan, opt); all.push([id, g]); return g; };
+  const crossedAt = (g, id) => status(g).limits.find((l) => l.id === id).at;
+  const met = (g, id) => status(g).goals.find((x) => x.id === id).met;
+  const says = (g, re) => review(g).points.some((t) => re.test(t));
+
+  check('cases: six patients of the lab, each with goals and a reference path', CASES.length === 6 && CASES.every((c) => c.goals.length >= 2 && c.ref.plan.length >= 1 && SHOCK.some((s) => s.id === c.id)));
+  // the values each story quotes at takeover
+  const TAKEOVER = { vasoplegia: { map: 57, ci: 5.2 }, tamponade: { map: 70, ci: 1.6, cvp: 11 }, cardiogenic: { ci: 1.8, map: 74, lap: 23 },
+    hemorrhage: { bled: 900, map: 86, ci: 2.5 }, peIschemia: { map: 44, ci: 0.8, lac: 7.7 }, septicCM: { map: 81, scvo2: 68, ea: 1.65 } };
   for (const c of CASES) {
-    const { g, st } = play(c.id, []);
-    check(`case ${c.id}: untreated, the patient is not at the goal after ${BUDGET} min`, !st.solved && !st.atGoal, tell(st));
-    check(`case ${c.id}: the clock stops at the budget`, g.over && Math.abs(elapsed(g) - BUDGET) < 1e-6);
+    const g0 = start(c.id), st0 = status(g0);
+    check(`case ${c.id}: takeover values quoted in the story`, Object.entries(TAKEOVER[c.id]).every(([k, v]) => g0.s0[k] === v), JSON.stringify(g0.s0));
+    check(`case ${c.id}: not at the goal and inside every limit at takeover`, !st0.atGoal && st0.clean && c.limits.every((l) => !l.hit(st0.s, g0)) && elapsed(g0) === 0);
+    check(`case ${c.id}: a change of the bleeding rate is refused`, apply(g0, { k: 'bleed', v: 0 }) === false);
+    const g = play(c.id, []);
+    check(`case ${c.id}: untreated, the goals are not met when the ${BUDGET} min end`, g.end === 'time' && !status(g).atGoal && Math.abs(elapsed(g) - BUDGET) < 1e-6, tell(g));
+    const r = play(c.id, c.ref.plan), s = status(r).s;
+    check(`case ${c.id}: the reference path holds every goal for ${HOLD} min with no limit crossed`, r.end === 'solved' && status(r).clean, tell(r));
+    check(`case ${c.id}: the reference path ends at the values its text quotes`, Object.entries(c.ref.end).every(([k, v]) => s[k] === v), JSON.stringify(s));
+    check(`case ${c.id}: review of the reference path is the good verdict with at least one mechanism`, review(r).good && review(r).points.length >= 1 && review(r).path === c.ref.text(c.ref.end));
   }
-  const fluid2 = [[0, Gv('crystalloid')], [15, Gv('crystalloid')]];
-  const solved = [
-    ['hemorrhage', 'bleeding controlled', [[0, A('control')]]],
-    ['vasoplegia', 'norepinephrine', [[0, D('norepinephrine', 0.15)]]],
-    ['septicCM', 'norepinephrine with dobutamine', [[0, D('norepinephrine', 0.15)], [0, D('dobutamine', 5)]]],
-    ['cardiogenic', 'dobutamine', [[0, D('dobutamine', 5)]]],
-    ['peIschemia', 'norepinephrine', [[0, D('norepinephrine', 0.15)]]],
-    ['tamponade', 'pericardial drainage', [[0, A('drain')]]],
-  ];
-  for (const [id, name, plan] of solved) { const { st } = play(id, plan); check(`case ${id}: ${name} reaches the goal without crossing a limit`, st.solved, tell(st)); }
-  { const { st } = play('hemorrhage', [[0, D('norepinephrine', 0.2)]]);
-    check('case hemorrhage: norepinephrine without control of the bleeding holds MAP and crosses the cardiac index limit', st.s.map >= 65 && st.limits.find((l) => l.id === 'ci').at !== null && !st.solved, tell(st)); }
-  { const { st } = play('vasoplegia', [[0, D('dobutamine', 5)]]);
-    check('case vasoplegia: dobutamine alone leaves MAP below 65 mmHg', !st.goals.find((x) => x.id === 'map').met && !st.solved, tell(st)); }
-  for (const [drug, rate] of [['norepinephrine', 0.15], ['phenylephrine', 100]]) {
-    const { g, st } = play('septicCM', [[0, D(drug, rate)]]);
-    check(`case septicCM: ${drug} alone raises MAP while ScvO2 and Ea/Ees leave the goal`, st.s.map > g.s0.map && !st.goals.find((x) => x.id === 'scvo2').met && !st.goals.find((x) => x.id === 'ea').met, tell(st));
+
+  { const g = play('vasoplegia', [[0, fluid], [15, fluid], [30, fluid], [45, fluid]]);
+    check('case vasoplegia: 2 L of crystalloid alone leave MAP below 65 mmHg', g.end === 'time' && !met(g, 'map') && says(g, /Capillary leak/), tell(g)); }
+  { const g = play('vasoplegia', [[0, drug('dobutamine', 5)]]);
+    check('case vasoplegia: dobutamine alone does not raise MAP', status(g).s.map <= g.s0.map && !met(g, 'map') && says(g, /inodilator/), tell(g)); }
+
+  { const g = start('tamponade');
+    check('case tamponade: drainage is refused before 10 min', !canAct(g, 'drain') && apply(g, act('drain')) === false && status(g).unlock.wait === 10);
+    step(g, 10); check('case tamponade: drainage is possible from 10 min', canAct(g, 'drain') && status(g).unlock.wait === 0); }
+  { const g = play('tamponade', [[0, drug('phenylephrine', 100)], [10, act('drain')]]);
+    check('case tamponade: phenylephrine during the wait crosses the cardiac index limit, and drainage then ends the case as recovered', crossedAt(g, 'ci') !== null && crossedAt(g, 'ci') < 10 && g.end === 'recovered' && !review(g).good && says(g, /Cardiac index fell below 1\.5/), tell(g)); }
+  { const g = play('tamponade', [[0, drug('dobutamine', 10)]]);
+    check('case tamponade: dobutamine without drainage reaches a cardiac index of 2.2 and is not solved', status(g).s.ci >= 2.2 && !met(g, 'drain') && g.end === 'time', tell(g)); }
+  { const g = play('tamponade', [[0, uf(1000)]]);
+    check('case tamponade: fluid removal crosses the MAP limit', crossedAt(g, 'map') !== null && says(g, /during fluid removal/), tell(g)); }
+
+  { const g = play('cardiogenic', [[0, fluid]]);
+    check('case cardiogenic: 500 mL of crystalloid crosses the LA pressure limit', crossedAt(g, 'lap') !== null && !met(g, 'ci') && says(g, /after 500 mL of crystalloid/), tell(g)); }
+  { const g = play('cardiogenic', [[0, drug('norepinephrine', 0.1)]]);
+    check('case cardiogenic: norepinephrine alone raises MAP and crosses the LA pressure limit', status(g).s.map > g.s0.map && crossedAt(g, 'lap') !== null && !met(g, 'ci'), tell(g)); }
+  { const g = play('cardiogenic', [[0, drug('phenylephrine', 100)]]);
+    check('case cardiogenic: phenylephrine raises MAP and crosses the cardiac index limit', status(g).s.map > g.s0.map && crossedAt(g, 'ci') !== null, tell(g)); }
+  { const g = play('cardiogenic', [[0, drug('milrinone', 0.375)]]);
+    check('case cardiogenic: milrinone at the typical rate has not reached a cardiac index of 2.2 at 60 min', g.end === 'time' && !met(g, 'ci') && says(g, /half-life/), tell(g)); }
+
+  { const g = start('hemorrhage');
+    check('case hemorrhage: hemostasis is refused before 15 min', apply(g, act('control')) === false && status(g).unlock.wait === 15); }
+  { const g = play('hemorrhage', [[0, blood], [0, blood]]);
+    check('case hemorrhage: red cells without hemostasis cross the 1.5 L limit at 21 min and do not hold a cardiac index of 2.2', Math.round(crossedAt(g, 'loss')) === 21 && !met(g, 'ci') && !met(g, 'bleed') && g.end === 'time', tell(g)); }
+  { const g = play('hemorrhage', [[0, drug('norepinephrine', 0.1)], [15, act('control')]]);
+    check('case hemorrhage: norepinephrine with hemostasis holds MAP and leaves cardiac index below 2.2', met(g, 'map') && !met(g, 'ci') && g.end === 'time' && says(g, /does not replace the blood/), tell(g)); }
+  { const g = play('hemorrhage', [[25, act('control')], [25, blood], [25, blood]]);
+    check('case hemorrhage: hemostasis at 25 min ends as recovered, after the loss limit', g.end === 'recovered' && crossedAt(g, 'loss') !== null && !review(g).good, tell(g)); }
+  { const g = play('hemorrhage', [[0, fluid], [0, fluid], [15, act('control')]]);
+    check('case hemorrhage: a liter of crystalloid lowers hemoglobin by at least 1 g/dL', g.s0.hb - status(g).s.hb >= 1 && says(g, /dilutes the red cells/), tell(g)); }
+
+  { const g = play('peIschemia', [[0, fluid]]);
+    check('case peIschemia: 500 mL of crystalloid leaves MAP below 65 mmHg with lactate higher', !met(g, 'map') && !met(g, 'lac') && status(g).s.cvp > g.s0.cvp, tell(g)); }
+  { const g = play('peIschemia', [[0, drug('ino', 20)]]);
+    check('case peIschemia: the response to inhaled nitric oxide is labeled illustrative', g.end === 'solved' && says(g, /illustrative/), tell(g)); }
+
+  { const g = play('septicCM', [[0, drug('vasopressin', 0.03)]]), s = status(g).s;
+    check('case septicCM: vasopressin added raises MAP while ScvO2 falls and LV Ea/Ees rises', s.map > g.s0.map && s.scvo2 < g.s0.scvo2 && s.ea > g.s0.ea && g.end === 'time' && says(g, /more vasoconstriction/), tell(g)); }
+  { const g = play('septicCM', [[0, drug('norepinephrine', 0)]]);
+    check('case septicCM: stopping norepinephrine lowers LV Ea/Ees and leaves it above 1.36', status(g).s.ea < g.s0.ea && !met(g, 'ea') && g.end === 'time', tell(g)); }
+  { const g = play('septicCM', [[0, fluid], [15, fluid]]);
+    check('case septicCM: a liter of crystalloid leaves LV Ea/Ees and ScvO2 away from the goal', !met(g, 'ea') && !met(g, 'scvo2') && g.end === 'time', tell(g)); }
+  { const a = replay('septicCM', CASE_BY.septicCM.ref.plan), b = start('septicCM');
+    for (const [, ev] of CASE_BY.septicCM.ref.plan) apply(b, ev);
+    while (!b.over) step(b, 2.5, 2.5);
+    check('case septicCM: judged every 2.5 min, as at the fastest clock, the reference path has the same verdict', a.end === b.end && b.end === 'solved', `${a.end} at ${elapsed(a)}, ${b.end} at ${elapsed(b)}`); }
+  { const g = replay('cardiogenic', [[0, drug('dobutamine', 5)]], { until: 5 }); stop(g);
+    const r = review(g);
+    check('case cardiogenic: stopping early gives the stopped verdict and names what is not met', g.end === 'stopped' && /^Stopped at 5 min/.test(r.head) && !r.good && (/Not met/.test(r.text) || /has held for/.test(r.text)), `${r.head}. ${r.text}`); }
+
+  // a seeded spread of other sequences, for the sentence checks only
+  let seed = 20261224; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const MENU = [drug('norepinephrine', 0.1), drug('norepinephrine', 0.2), drug('vasopressin', 0.03), drug('phenylephrine', 100), drug('dobutamine', 5), drug('milrinone', 0.375),
+    drug('epinephrine', 0.05), drug('nitroglycerin', 50), drug('nitroprusside', 0.5), fluid, blood, uf(500), act('drain'), act('control')];
+  for (const c of CASES) {
+    if (c.id === 'peIschemia') continue;          // its solver is slow near the ischemia threshold
+    for (let i = 0; i < 4; i++) {
+      const plan = []; for (let k = 0; k < 3; k++) plan.push([Math.floor(rnd() * 4) * 10, MENU[Math.floor(rnd() * MENU.length)]]);
+      play(c.id, plan);
+    }
   }
-  { const { st } = play('cardiogenic', fluid2);
-    check('case cardiogenic: a liter of crystalloid crosses the LA pressure limit and cardiac index stays below 2.2', st.limits.find((l) => l.id === 'lap').at !== null && !st.goals.find((x) => x.id === 'ci').met, tell(st)); }
-  { const { g, st } = play('cardiogenic', [[0, D('phenylephrine', 100)]]);
-    check('case cardiogenic: phenylephrine raises MAP and crosses the cardiac index limit', st.s.map > g.s0.map && st.limits.find((l) => l.id === 'ci').at !== null, tell(st)); }
-  { const { st } = play('peIschemia', fluid2);
-    check('case peIschemia: a liter of crystalloid leaves MAP below 65 mmHg and lactate rising', !st.goals.find((x) => x.id === 'map').met && !st.goals.find((x) => x.id === 'lac').met, tell(st)); }
-  { const { g, st } = play('tamponade', [[0, D('norepinephrine', 0.15)]]);
-    check('case tamponade: norepinephrine raises MAP and crosses the cardiac index limit', st.s.map > g.s0.map && st.limits.find((l) => l.id === 'ci').at !== null, tell(st)); }
-  { const { st } = play('tamponade', [[0, (pt) => setUF(pt, 500)]]);
-    check('case tamponade: fluid removal crosses the MAP limit', st.limits.find((l) => l.id === 'map').at !== null, tell(st)); }
+  const badAll = all.flatMap(([id, g]) => wrong(g).map((b) => `${id}: ${b}`));
+  check(`cases: every quoted value and direction in ${all.length} reviews matches its run`, badAll.length === 0, badAll.slice(0, 4).join(' | '));
+  const unexplained = all.filter(([, g]) => Object.keys(g.crossed).length && g.events.length && review(g).points.length === 0).map(([id, g]) => `${id}: ${g.events.map((e) => e.id || e.kind || e.k).join('+')}`);
+  check('cases: a run that crosses a limit after a treatment has at least one mechanism in its review', unexplained.length === 0, unexplained.slice(0, 4).join(' | '));
 }
 
 console.log(failed ? `\n${failed} test(s) failed` : '\nall shock tests passed');
