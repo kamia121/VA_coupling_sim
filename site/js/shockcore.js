@@ -22,9 +22,7 @@ export const SHOCK = [
     text: 'A previously healthy adult bleeding 30 mL/min. The clock starts at the moment of injury. The baroreflex holds MAP by tachycardia, arteriolar constriction and venous recruitment while stressed volume, Pmsf and cardiac output fall, and hypotension appears late.' },
   { id: 'vasoplegia', label: 'Septic shock with vasoplegia', params: P('vasoplegia'), hb: 11, sepsis: true,
     text: 'Low arteriolar tone with a normal Ees. Cardiac output is high, MAP is low, and ScvO₂ is high although lactate is raised.' },
-  // An LV Ees of 0.73 mmHg/mL, against 0.75 in the Simulator's scenario, whose Ees stays on its slider step.
-  // At 0.75 the LV Ea/Ees is 1.35, below the 1.36 at which this lab flags the ratio and sets the case goal.
-  { id: 'septicCM', label: 'Septic shock with depressed Ees', params: { ...P('septicCM'), lvEes: 0.73, svr: 0.471, vStressed: 640 }, hb: 11, sepsis: true,
+  { id: 'septicCM', label: 'Septic shock with depressed Ees', params: P('septicCM'), hb: 11, sepsis: true,
     text: 'Vasoplegia with septic myocardial depression. MAP is borderline and cardiac output is lower than in pure vasoplegia, so ScvO₂ is lower and the PCO₂ gap is wider.' },
   { id: 'cardiogenic', label: 'Cardiogenic shock (acute LV failure)',
     params: { lvEes: 0.6, lvV0: 15, lvBeta: 0.035, svr: 0.979, hr: 95, vStressed: 910, kFFR: 0 }, hb: 12.5,

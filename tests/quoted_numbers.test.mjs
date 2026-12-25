@@ -98,9 +98,9 @@ q('Vasoplegia: norepi MAP', vasN.hemo.MAP, 74, 0.6); q('Vasoplegia: norepi SV be
 q('Vasoplegia: norepi HR', vasN.eff.hr, 107, 0.6); q('Advanced: vasoplegia reflex fraction of range', vas.eff.reflex, 0.81, 0.006);
 q('Advanced: vasoplegia vasodilator MAP drop', vas.hemo.MAP - sim('vasD', iv('dilate', P('vasoplegia'))).hemo.MAP, 10, 0.6);
 const sep = sim('sep', P('septicCM')), sepN = sim('sepN', iv('norepi', P('septicCM'))), sepI = sim('sepI', iv('dobut', P('septicCM')));
-q('Septic CM: MAP', sep.hemo.MAP, 69, 0.6); q('Septic CM: CO', sep.hemo.CO, 6.6, 0.06); q('Septic CM: Ea/Ees', sep.lv.EaEes, 1.35, 0.005);
-q('Septic CM: norepi MAP', sepN.hemo.MAP, 78, 0.6); q('Septic CM: norepi CO', sepN.hemo.CO, 5.8, 0.05);
-q('Septic CM: inotrope CO', sepI.hemo.CO, 7.9, 0.05); q('Septic CM: inotrope Ea/Ees', sepI.lv.EaEes, 0.92, 0.005);
+q('Septic CM: MAP', sep.hemo.MAP, 69, 0.6); q('Septic CM: CO', sep.hemo.CO, 6.6, 0.06); q('Septic CM: Ea/Ees', sep.lv.EaEes, 1.46, 0.005);
+q('Septic CM: norepi MAP', sepN.hemo.MAP, 78, 0.6); q('Septic CM: norepi CO', sepN.hemo.CO, 5.9, 0.05);
+q('Septic CM: inotrope CO', sepI.hemo.CO, 8.0, 0.05); q('Septic CM: inotrope Ea/Ees', sepI.lv.EaEes, 0.98, 0.005);
 const ha = sim('ha', P('highAfterload'));
 q('Afterload: SV fall normal %', -pct(n.lv.SV, ha.lv.SV), 14, 0.6);
 { const p = P('hfref'), r = simulate({ ...p, svr: p.svr * 1.7 / NORMAL.svr, cSys: 0.8 * (p.cSys ?? NORMAL.cSys) / NORMAL.cSys });
@@ -207,13 +207,19 @@ q('AR: 90/min RF %', ar90.lv.RF * 100, 48, 0.5); q('AR: LVEDP', ar.lv.EDP, 17, 0
   const ar21 = sim('ar21', { ...P('arChronic'), svr: NORMAL.svr, cSys: NORMAL.cSys, zcAo: NORMAL.zcAo, vStressed: 870 });
   q('README: AR at a compliance of 2.1, SBP', ar21.hemo.SBP, 146, 0.5); q('README: AR at a compliance of 2.1, DBP', ar21.hemo.DBP, 53, 0.5); q('README: AR at a compliance of 2.1, MAP', ar21.hemo.MAP, 96.9, 0.05);
   q('README: AR before the refit, SBP', T['preset:arChronic'].sbp, 136, 0.5); q('README: AR before the refit, DBP', T['preset:arChronic'].dbp, 40, 0.5);
-  q('README: AR compliance', P('arChronic').cSys, 1.8, 1e-9); q('README: AR MAP', ar.hemo.MAP, 95.1, 0.05); q('README: AR cardiac output against its target', ar.hemo.CO - T['preset:arChronic'].co, 0, 0.01);
-  q('README: Laskey 1990 control SD in mL/mmHg', 0.50e-3 * 1333.22, 0.67, 0.005); q('README: Laskey 1990 control mean by diastolic decay in mL/mmHg', 1.15e-3 * 1333.22, 1.53, 0.005);
+  q('README: AR compliance', P('arChronic').cSys, 1.8, 1e-9); q('README: AR diastolic pressure at a compliance of 1.8', ar.hemo.DBP, 47, 0.5); q('README: AR MAP', ar.hemo.MAP, 95.1, 0.05); q('README: AR cardiac output against its target', ar.hemo.CO - T['preset:arChronic'].co, 0, 0.01);
+  q('README and Concepts: Laskey 1990 control mean by diastolic decay in mL/mmHg', 1.15e-3 * 1333.22, 1.53, 0.005);
+  // aortic regurgitation: MAP against the geometric mean of the systolic and diastolic pressures, and its share of the pulse pressure
+  { const shr = (h) => (h.MAP - h.DBP) / (h.SBP - h.DBP), all = PRESETS.map((p) => [p.id, shr(sim('shr' + p.id, p.params).hemo)]).sort((a, b) => b[1] - a[1]);
+    q('README: AR MAP above the geometric mean, mmHg', ar.hemo.MAP - Math.sqrt(ar.hemo.SBP * ar.hemo.DBP), 12, 0.5); q('README: AR MAP as a share of the pulse pressure above diastolic, %', 100 * shr(ar.hemo), 48, 0.5);
+    q(`README: that share is the highest of any scenario (next: ${all[1][0]} ${(100 * all[1][1]).toFixed(1)}%), 1 = yes`, all[0][0] === 'arChronic' ? 1 : 0, 1, 0); }
   q('README: zcAo × cSys of the normal patient, s', NORMAL.zcAo * NORMAL.cSys, 0.126, 1e-9); q('README: AR zcAo × cSys, s', P('arChronic').zcAo * P('arChronic').cSys, 0.126, 1e-9);
   q('README: afterload CO before the refit', T['preset:highAfterload'].co, 3.96, 0.005); q('README: afterload CO', ha.hemo.CO, 4.03, 0.005);
   const hn = sim('hfpefNormo', P('hfpefNormo'));
   q('README: normotensive HFpEF MAP before the refit', T['preset:hfpefNormo'].map, 94.4, 0.05); q('README: normotensive HFpEF MAP', hn.hemo.MAP, 95.1, 0.05);
-  q('README: visible Ees, normal', NORMAL.lvEes, 2.2, 1e-9); q('README: visible Ees, hypertensive HFpEF', P('hfpef').lvEes, 4.2, 1e-9); q('README: visible Ees, normotensive HFpEF', P('hfpefNormo').lvEes, 2.9, 1e-9); q('README: Ees of the septic scenario', P('septicCM').lvEes, 0.75, 1e-9);
+  q('README: visible Ees, normal', NORMAL.lvEes, 2.2, 1e-9); q('README: visible Ees, hypertensive HFpEF', P('hfpef').lvEes, 4.2, 1e-9); q('README: visible Ees, normotensive HFpEF', P('hfpefNormo').lvEes, 2.9, 1e-9); q('README: Ees of the septic scenario', P('septicCM').lvEes, 0.7, 1e-9);
+  q('README: septic scenario before the refit, LV Ea/Ees', T['preset:septicCM'].eaEes, 1.38, 0.005); q('README: septic scenario, LV Ea/Ees', sep.lv.EaEes, 1.46, 0.005);
+  q('README: septic scenario at its earlier Ees of 0.75 after the refit, LV Ea/Ees', sim('sep75', { ...P('septicCM'), lvEes: 0.75, svr: 0.473, vStressed: 620 }).lv.EaEes, 1.35, 0.005);
   const hy = ['hfpef', 'cpcph', 'hfpefTachy'].map((id) => sim('hy' + id, P(id)).hemo), hy0 = ['hfpef', 'cpcph', 'hfpefTachy'].map((id) => T['preset:' + id]);
   q('README: hypertensive scenarios, lowest MAP', Math.min(...hy.map((h) => h.MAP)), 137, 0.5); q('README: hypertensive scenarios, highest MAP', Math.max(...hy.map((h) => h.MAP)), 151, 0.5);
   q('README: hypertensive scenarios, lowest DBP', Math.min(...hy.map((h) => h.DBP)), 106, 0.5); q('README: hypertensive scenarios, highest DBP', Math.max(...hy.map((h) => h.DBP)), 122, 0.5);

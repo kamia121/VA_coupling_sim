@@ -216,12 +216,12 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     [/ischemi[ac] .*(with|without) .*Ees is (lower|higher)/, (a, b, m, text) => /^In the simulator /.test(text)],
     // a ventricle that is ischemic with a treatment while its Ees is no lower than without it: the quoted percentage is the
     // ischemia factor, which is the Ees as a share of the Ees under the same treatment in the absence of ischemia
-    [/the (LV|RV) is ischemic [^,]*, as \1 oxygen demand exceeds coronary supply\. The ischemia leaves \1 Ees (\d+)% below the value it would have (with [^,.]*) in the absence of ischemia(, and \1 Ees is still higher than [^,.]*)?\.$/, (a, b, m, text) => {
+    [/the (LV|RV) is ischemic [^,]*, as \1 oxygen demand exceeds coronary supply\. Ischemia leaves \1 Ees (\d+)% below its value under the same treatment without ischemia\.( \1 Ees is still higher than .+\.)?$/, (a, b, m, text) => {
       const k = m[1] === 'LV' ? 'ischL' : 'ischR', e = m[1] === 'LV' ? 'lvEes' : 'rvEes';
-      return /^In the simulator /.test(text) && a.o[k] < 0.97 && b.o[k] >= 0.97 && a.o[e] >= 0.95 * b.o[e] && Math.abs(100 * (1 - a.o[k]) - +m[2]) <= 0.5 + 1e-9 && !!m[4] === a.o[e] > 1.05 * b.o[e]; }],
-    [/The ischemia leaves|ischemia leaves (LV|RV) Ees/, (a, b, m, text) => /in the absence of ischemia/.test(text)],
+      return /^In the simulator /.test(text) && a.o[k] < 0.97 && b.o[k] >= 0.97 && a.o[e] >= 0.95 * b.o[e] && Math.abs(100 * (1 - a.o[k]) - +m[2]) <= 0.5 + 1e-9 && !!m[3] === a.o[e] > 1.05 * b.o[e]; }],
+    [/Ischemia leaves (LV|RV) Ees|ischemia reduces (LV|RV) Ees/, (a, b, m, text) => /under the same treatment without ischemia/.test(text)],
     [/the (LV|RV) is ischemic [^,]* and not [^,]*\.$/, (a, b, m, text) => { const k = m[1] === 'LV' ? 'ischL' : 'ischR'; return /^In the simulator /.test(text) && b.o[k] < 0.97 && a.o[k] >= 0.97; }],
-    [/ischemia leaves (LV|RV) Ees (\d+)% below its value in the absence of ischemia .*, and (\d+)% below it /, (a, b, m, text) => {
+    [/ischemia reduces (LV|RV) Ees by (\d+)% .* and by (\d+)% .*, each against the Ees under the same treatment without ischemia\.$/, (a, b, m, text) => {
       const k = m[1] === 'LV' ? 'ischL' : 'ischR';
       return /^In the simulator /.test(text) && a.o[k] < 0.97 && b.o[k] < 0.97 && Math.abs(100 * (1 - a.o[k]) - +m[2]) <= 0.5 + 1e-9 && Math.abs(100 * (1 - b.o[k]) - +m[3]) <= 0.5 + 1e-9; }],
     [/LV ischemia is worse/, (a, b) => b.o.ischL < 1],
@@ -403,7 +403,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
   }
   // the values each story quotes at takeover
   const TAKEOVER = { vasoplegia: { map: 56, ci: 5.3, hr: 114 }, tamponade: { map: 70, ci: 1.7, cvp: 11, hr: 88 }, cardiogenic: { ci: 1.8, map: 74, lap: 23, hr: 117 },
-    hemorrhage: { bled: 900, map: 86, hr: 78, ci: 2.5, vti: 18 }, peIschemia: { map: 45, ci: 0.8, cvp: 13, hr: 93, lac: 7.5 }, septicCM: { map: 81, ci: 3.1, scvo2: 68, lac: 2.6, ea: 1.66 } };
+    hemorrhage: { bled: 900, map: 86, hr: 78, ci: 2.5, vti: 18 }, peIschemia: { map: 45, ci: 0.8, cvp: 13, hr: 93, lac: 7.5 }, septicCM: { map: 81, ci: 3.1, scvo2: 68, lac: 2.6, ea: 1.74 } };
   for (const c of CASES) {
     const g0 = start(c.id), st0 = status(g0);
     check(`case ${c.id}: takeover values of the story`, Object.entries(TAKEOVER[c.id]).every(([k, v]) => g0.s0[k] === v), JSON.stringify(g0.s0));
@@ -506,7 +506,7 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
       && PRESSORS.every((d) => at('vasoplegia', `${d} ${DRUG[d].typical}`).end === 'solved'), names('vasoplegia', ['solved']));
     check('case vasoplegia: 2 L of crystalloid or two units of red cells alone leave MAP below 65 mmHg', ['crystalloid 2 L', 'red cells 2 units'].every((x) => at('vasoplegia', x).end === 'time' && !met(at('vasoplegia', x), 'map')), `${tell(at('vasoplegia', 'crystalloid 2 L'))} | ${tell(at('vasoplegia', 'red cells 2 units'))}`);
     { const a = at('vasoplegia', 'dobutamine 5'), b = at('vasoplegia', 'nothing');
-      check('case vasoplegia: dobutamine alone lowers MAP and makes the LV ischemic, and its review gives the reduction in LV Ees attributable to ischemia against the Ees at that dose without ischemia', status(a).s.map < status(b).s.map && a.pt.out.ischL < 0.9 && b.pt.out.ischL === 1 && a.pt.out.lvEes > 1.05 * b.pt.out.lvEes && says(a, /^In the simulator the LV is ischemic with the dobutamine, as LV oxygen demand exceeds coronary supply\. The ischemia leaves LV Ees 26% below the value it would have with the dobutamine in the absence of ischemia, and LV Ees is still higher than without it\.$/), `${tell(a)}, ischemia ${f2(a.pt.out.ischL)}`); }
+      check('case vasoplegia: dobutamine alone lowers MAP and makes the LV ischemic, and its review gives the reduction in LV Ees attributable to ischemia against the Ees at that dose without ischemia', status(a).s.map < status(b).s.map && a.pt.out.ischL < 0.9 && b.pt.out.ischL === 1 && a.pt.out.lvEes > 1.05 * b.pt.out.lvEes && says(a, /^In the simulator the LV is ischemic with the dobutamine, as LV oxygen demand exceeds coronary supply\. Ischemia leaves LV Ees 26% below its value under the same treatment without ischemia\. LV Ees is still higher than without the dobutamine\.$/), `${tell(a)}, ischemia ${f2(a.pt.out.ischL)}`); }
 
     check('case tamponade: no plan reaches the goals without drainage', ended('tamponade', ['solved', 'recovered']).every((x) => !!at('tamponade', x).acts.drain) && ended('tamponade', ['solved']).length >= 10);
     check('case tamponade: untreated, the growing hemopericardium takes MAP and cardiac index past their limits', crossedAt(at('tamponade', 'nothing'), 'map') !== null && crossedAt(at('tamponade', 'nothing'), 'ci') !== null && says(at('tamponade', 'nothing'), /hemopericardium had grown by \d+ mL/), tell(at('tamponade', 'nothing')));
@@ -541,6 +541,14 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     check('case septicCM: every solved plan has dobutamine, milrinone or nitroprusside running', ended('septicCM', ['solved']).every((x) => running(at('septicCM', x), ['dobutamine', 'milrinone', 'nitroprusside'])) && at('septicCM', 'dobutamine 5').end === 'solved', names('septicCM', ['solved']));
     { const g = at('septicCM', 'norepinephrine stopped'), s = status(g).s;
       check('case septicCM: stopping norepinephrine lowers LV Ea/Ees and leaves it above 1.36', s.ea < g.s0.ea && !met(g, 'ea') && g.end === 'time' && says(g, /stays above 1\.36/), tell(g)); }
+    { // the page's clock at 1×, which judges the goals every half minute
+      const page = (plan) => { const g = start('septicCM'); for (let i = 0; i < 2 * BUDGET && !g.over; i++) { for (const [m, ev] of plan) if (m === i / 2) apply(g, ev); step(g, 0.5, 0.5); } return g; };
+      const g = page([[0, drug('norepinephrine', 0)]]), d = page([[0, drug('dobutamine', 5)]]), n = page([[0, drug('nitroprusside', 1)]]);
+      check('README: in the septic case stopping norepinephrine ends at an LV Ea/Ees of 1.46, dobutamine 5 solves it at 12 min at 1.14, and nitroprusside 1 at 20 min at 1.36',
+        g.end === 'time' && status(g).s.ea === 1.46 && d.end === 'solved' && minute(elapsed(d)) === 12 && status(d).s.ea === 1.14 && n.end === 'solved' && minute(elapsed(n)) === 20 && status(n).s.ea === 1.36, `${tell(g)}; ${tell(d)}; ${tell(n)}`);
+      const mil = (t0) => page([[t0, drug('milrinone', 0.75)]]), m0 = mil(0), m6 = mil(6), m7 = mil(7);
+      check('README: milrinone 0.75 solves the septic case at 54 min when started at takeover, solves it when started at 6 min, and does not when started at 7 min (half-life 120 min)',
+        m0.end === 'solved' && minute(elapsed(m0)) === 54 && m6.end === 'solved' && m7.end === 'time' && DRUG.milrinone.tHalf === 120, `${tell(m0)} (${elapsed(m0)}); ${tell(m6)}; ${tell(m7)}`); }
     { const g = at('septicCM', 'vasopressin 0.03'), s = status(g).s;
       check('case septicCM: vasopressin added raises MAP while ScvO2 falls and LV Ea/Ees rises', s.map > g.s0.map && s.scvo2 < g.s0.scvo2 && s.ea > g.s0.ea && g.end === 'time', tell(g)); }
     check('case septicCM: a liter of crystalloid leaves LV Ea/Ees and ScvO2 away from the goal', !met(at('septicCM', 'crystalloid 1 L'), 'ea') && !met(at('septicCM', 'crystalloid 1 L'), 'scvo2'));
@@ -619,15 +627,15 @@ check('healthy adult: all four interfaces coupled', interfaces(createPatient('no
     // the rule lowers Ees while demand exceeds supply, to no less than 30% of its value without ischemia
     const bal = (q, f, k) => simulate({ ...q, coronary: false, [k]: q[k] * f }).hemo, eq = simulate(g.pt.q).hemo;
     check('case text: at 60 minutes the LV Ees of that patient is 26% below its value at that dose without ischemia, with demand close to supply, and is higher than in the untreated patient', Math.round(100 * (1 - o.ischL)) === 26 && Math.abs(eq.supplyL - 1) < 0.02 && bal(g.pt.q, 1, 'lvEes').supplyL < 0.97 && o.lvEes > 1.05 * u.lvEes, `factor ${f2(o.ischL)}, supply/demand ${f2(eq.supplyL)} there and ${f2(bal(g.pt.q, 1, 'lvEes').supplyL)} at the full Ees, LV Ees ${f2(o.lvEes)} against ${f2(u.lvEes)}`);
-    check('case text: a weaker LV has a lower oxygen demand, which falls faster than its coronary supply', bal(g.pt.q, 0.75, 'lvEes').demandL < bal(g.pt.q, 1, 'lvEes').demandL && bal(g.pt.q, 0.75, 'lvEes').supplyL > bal(g.pt.q, 1, 'lvEes').supplyL + 0.02, `supply/demand ${f2(bal(g.pt.q, 1, 'lvEes').supplyL)} at the full Ees and ${f2(bal(g.pt.q, 0.75, 'lvEes').supplyL)} at three quarters`);
+    check('case text: a weaker LV has a smaller pressure–volume area and a lower oxygen demand, which falls faster than its coronary supply, and the fall stops before the 30% limit', bal(g.pt.q, 0.75, 'lvEes').demandL < bal(g.pt.q, 1, 'lvEes').demandL && bal(g.pt.q, 0.75, 'lvEes').supplyL > bal(g.pt.q, 1, 'lvEes').supplyL + 0.02, `supply/demand ${f2(bal(g.pt.q, 1, 'lvEes').supplyL)} at the full Ees and ${f2(bal(g.pt.q, 0.75, 'lvEes').supplyL)} at three quarters`);
     const pe = createPatient('peIschemia'), full = bal(pe.q, 1, 'rvEes'), low = bal(pe.q, 0.3, 'rvEes');
     check('case text: the RV Ees of the embolism patient is 70% below its value without ischemia, as a weaker RV lowers aortic pressure and its own coronary supply, and demand still exceeds supply at the limit', Math.abs(pe.out.ischR - 0.3) < 1e-6 && full.supplyR < 1 && low.supplyR < 1 && low.supplyR < full.supplyR - 0.02 && low.supplyR * low.demandR < full.supplyR * full.demandR && low.MAP < full.MAP && low.CO < full.CO, `supply/demand ${f2(full.supplyR)} at the full Ees and ${f2(low.supplyR)} at 30%, MAP ${f2(full.MAP)} and ${f2(low.MAP)}`);
     check('README: supply/demand is 0.73 at the full RV Ees and 0.67 at 30% in the embolism patient, and 0.94 at the full LV Ees and 0.99 at 60 minutes in the low-tone patient on dobutamine 5',
       f2(full.supplyR) === '0.73' && f2(low.supplyR) === '0.67' && f2(bal(g.pt.q, 1, 'lvEes').supplyL) === '0.94' && f2(eq.supplyL) === '0.99', `${f2(full.supplyR)}, ${f2(low.supplyR)}, ${f2(bal(g.pt.q, 1, 'lvEes').supplyL)}, ${f2(eq.supplyL)}`);
     check('README: that LV Ees is 3.16 against 2.97 mmHg/mL in the untreated patient', f2(o.lvEes) === '3.16' && f2(u.lvEes) === '2.97', `${f2(o.lvEes)}, ${f2(u.lvEes)}`);
-    // Ees rises again when a treatment raises supply above demand
+    // Ees rises again when supply exceeds demand
     const ne = replay('peIschemia', [[0, drug('norepinephrine', 0.1)]]).pt.out;
-    check('case text: Ees rises again when a treatment raises supply above demand (norepinephrine 0.1 in the embolism patient)', ne.ischR > 0.97 && pe.out.ischR < 0.31, `RV factor ${f2(pe.out.ischR)} to ${f2(ne.ischR)}`); }
+    check('case text: Ees rises again when supply exceeds demand (norepinephrine 0.1 in the embolism patient)', ne.ischR > 0.97 && pe.out.ischR < 0.31, `RV factor ${f2(pe.out.ischR)} to ${f2(ne.ischR)}`); }
   { const at30 = (fn) => { const pt = createPatient('peIschemia'); fn(pt); for (let t = 0; t < 30; t++) advance(pt, 1); return pt; };
     const no20 = at30((p) => setDrug(p, 'ino', 20)), no40 = at30((p) => setDrug(p, 'ino', 40)), ne04 = at30((p) => setDrug(p, 'norepinephrine', 0.04)), both = at30((p) => { setDrug(p, 'norepinephrine', 0.04); setDrug(p, 'ino', 20); }), ne1 = at30((p) => setDrug(p, 'norepinephrine', 0.1));
     const fall = (pt) => Math.round((1 - pt.q.pvr / pt.base.pvr) * 100);

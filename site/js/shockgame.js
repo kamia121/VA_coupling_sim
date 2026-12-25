@@ -111,7 +111,7 @@ export const CASES = [
     running: ['Norepinephrine 0.1 µg/kg/min, started 30 min before takeover'],
     story: (s) => `A patient with septic shock and myocardial depression has received norepinephrine at 0.1 µg/kg/min for 30 minutes. MAP is ${val('map', s.map)} and cardiac index is ${val('ci', s.ci)}, while ScvO₂ is ${val('scvo2', s.scvo2)}, lactate is ${val('lac', s.lac)} and LV Ea/Ees is ${num('ea', s.ea)}. LV Ees is low for the arterial load (Ea) that the ventricle ejects against.`,
     goals: [G.map, G.scvo2, G.ea], limits: [], watch: ['map', 'ci', 'scvo2', 'ea'],
-    ref: { plan: [[0, { k: 'drug', id: 'dobutamine', rate: 5 }]], end: { map: 87, scvo2: 74, ea: 1.09 },
+    ref: { plan: [[0, { k: 'drug', id: 'dobutamine', rate: 5 }]], end: { map: 87, scvo2: 74, ea: 1.14 },
       text: (e) => `Dobutamine at 5 µg/kg/min added to the norepinephrine takes LV Ea/Ees to ${num('ea', e.ea)} and ScvO₂ to ${val('scvo2', e.scvo2)}, with MAP at ${val('map', e.map)}.` } },
 ];
 export const CASE_BY = Object.fromEntries(CASES.map((c) => [c.id, c]));
@@ -349,15 +349,17 @@ function mechanism(t, a, b, f, brief = false) {
   // ischemia of either ventricle sets its Ees, so it is named first
   const ischemia = () => {
     const worse = (v, x) => (x < 0.97 ? `In the simulator ${v} ischemia is worse ${t.with}, and ${v} Ees is lower.` : `In the simulator the ${v} is ischemic ${t.with}, as ${v} oxygen demand exceeds coronary supply, and ${v} Ees is lower.`);
-    const less = (v, x) => (x < 0.97 ? `In the simulator ${v} ischemia is less ${t.with}, and ${v} Ees is higher.` : `In the simulator the ${v} is ischemic ${t.without} and not ${t.with}, and ${v} Ees is higher.`);
+    const less = (v, x) => (x < 0.97 ? `In the simulator ${v} ischemia is less severe ${t.with}, and ${v} Ees is higher.` : `In the simulator the ${v} is ischemic ${t.without} and not ${t.with}, and ${v} Ees is higher.`);
     // The rule lowers Ees while demand exceeds supply, to no less than 30% of its value without ischemia,
     // so a ventricle can be ischemic with a treatment and still have an Ees no lower than without it. The
     // reduction in Ees attributable to ischemia is then quoted against the Ees the ventricle would have
     // under the same treatment in the absence of ischemia, as the Ees of the two patients does not show it.
+    // The review calls a ventricle ischemic when its factor is below 0.97. The rule itself compares supply with
+    // demand, and a factor between 0.97 and 1 (0.99 after three vasodilator doses in the Simulator) is not named.
     const cut = (x) => Math.round(100 * (1 - x));
-    const partial = (v, x, y, higher) => (x < 0.97 && y >= 0.97 ? `In the simulator the ${v} is ischemic ${t.with}, as ${v} oxygen demand exceeds coronary supply. The ischemia leaves ${v} Ees ${cut(x)}% below the value it would have ${t.with} in the absence of ischemia${higher ? `, and ${v} Ees is still higher than ${t.without}` : ''}.`
+    const partial = (v, x, y, higher) => (x < 0.97 && y >= 0.97 ? `In the simulator the ${v} is ischemic ${t.with}, as ${v} oxygen demand exceeds coronary supply. Ischemia leaves ${v} Ees ${cut(x)}% below its value under the same treatment without ischemia.${higher ? ` ${v} Ees is still higher than ${t.lacking}.` : ''}`
       : x >= 0.97 ? `In the simulator the ${v} is ischemic ${t.without} and not ${t.with}.`
-        : `In the simulator ischemia leaves ${v} Ees ${cut(x)}% below its value in the absence of ischemia ${t.with}, and ${cut(y)}% below it ${t.without}.`);
+        : `In the simulator ischemia reduces ${v} Ees by ${cut(x)}% ${t.with} and by ${cut(y)}% ${t.without}, each against the Ees under the same treatment without ischemia.`);
     if (D.ischL < 0 && D.lvEes < 0) lines.push(worse('LV', b.raw.ischL));
     else if (D.ischL > 0 && D.lvEes > 0) lines.push(less('LV', a.raw.ischL));
     else if (D.ischL) lines.push(partial('LV', a.raw.ischL, b.raw.ischL, D.lvEes > 0));
@@ -376,7 +378,7 @@ function mechanism(t, a, b, f, brief = false) {
     const up = D.isch > 0 && D.rvEes > 0, down = D.isch < 0 && D.rvEes < 0;
     if (!pe || (!up && !down)) return false;
     if ((up ? b : a).raw.ischR >= 0.97 || (up ? a : b).raw.ischR < 0.97) {
-      lines.push(`In the simulator RV ischemia is ${up ? 'less' : 'worse'} ${t.with}, and RV Ees is ${up ? 'higher' : 'lower'}.`);
+      lines.push(`In the simulator RV ischemia is ${up ? 'less severe' : 'worse'} ${t.with}, and RV Ees is ${up ? 'higher' : 'lower'}.`);
       return true;
     }
     const x = unischemic(a.q), y = unischemic(b.q), dem = x.dR / y.dR - 1, sup = x.sR / y.sR - 1, bySupply = Math.abs(sup) >= Math.abs(dem);

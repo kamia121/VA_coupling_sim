@@ -7,7 +7,7 @@ export const PRESETS = [
   {
     id: 'normal', side: 'both', label: 'Normal adult at rest',
     params: {},
-    text: 'A resting adult, in whom the LV Ea/Ees is 0.62, matching the Ees/Ea of 1.62 measured by Starling in normal human hearts, and the RV Ees/Ea is 2.06, just above the normal values of 1.5 to 2 given by Tello and colleagues. The baroreflex sits at its set point, and the response of this heart to one standard dose of each treatment is the reference against which the disease scenarios are compared.',
+    text: 'A resting adult, in whom the LV Ea/Ees is 0.62, the reciprocal of the Ees/Ea of 1.62 measured by Starling in normal human hearts, and the RV Ees/Ea is 2.06, just above the normal values of 1.5 to 2 given by Tello and colleagues. The baroreflex sits at its set point, and the response of this heart to one standard dose of each treatment is the reference against which the disease scenarios are compared.',
     refs: ['starling1993', 'tello2019hf', 'naeije2014'],
   },
   {
@@ -60,8 +60,8 @@ export const PRESETS = [
   },
   {
     id: 'septicCM', side: 'lv', label: 'Septic shock with depressed Ees',
-    params: { lvEes: 0.75, svr: 0.473, cSys: 2.6, zcAo: 0.05, hr: 87, vStressed: 620 },
-    text: 'Ees and SVR are low and the heart rate is increased. Because Ea ≈ SVR/T and the cardiac period is short, Ea remains near normal, and the high ratio reflects the low Ees; Guarracino reported an Ea/Ees of 1.81 in septic shock and 1.07 in non-septic patients. In the simulator, norepinephrine raises MAP from 69 to 78 mmHg but lowers cardiac output from 6.6 to 5.8 L/min, whereas the inotrope raises cardiac output to 7.9 L/min and lowers Ea/Ees from 1.35 to 0.92.',
+    params: { lvEes: 0.7, svr: 0.47, cSys: 2.6, zcAo: 0.05, hr: 87, vStressed: 671 },
+    text: 'Ees and SVR are low and the heart rate is increased. Because Ea ≈ SVR/T and the cardiac period is short, Ea remains near normal, and the high ratio reflects the low Ees; Guarracino reported an Ea/Ees of 1.81 in septic shock and 1.07 in non-septic patients. In the simulator, norepinephrine raises MAP from 69 to 78 mmHg but lowers cardiac output from 6.6 to 5.9 L/min, whereas the inotrope raises cardiac output to 8.0 L/min and lowers Ea/Ees from 1.46 to 0.98.',
     refs: ['guarracino2014', 'whitehouse2023'],
     detail: {
       mech: 'Septic myocardial depression lowers Ees, while vasodilation lowers SVR and tachycardia shortens the cardiac period, so Ea ≈ SVR/T remains near normal. Before vasoactive drugs were started, patients in septic shock had an Ea/Ees of 1.81, compared with 1.07 in non-septic patients, with an Ees of 0.7 versus 2.1 mmHg/mL and an Ea of 1.4 versus 2.3 mmHg/mL; 21 of the 25 septic patients had a ratio above 1.36 <cite data-ref="guarracino2014"></cite>. The high ratio therefore reflected a low Ees, and Ea was lower than in the non-septic patients.',
