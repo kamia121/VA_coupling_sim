@@ -41,8 +41,9 @@ export function annulusEp(tauMs, pMvo, pMvoRef = PMVO_N) {
 
 // LA reservoir strain is scaled from the total emptying fraction of the model atrium, which has no wall to
 // deform: longitudinal strain and emptying fraction both measure how far the atrium is stretched at the end
-// of ventricular systole relative to its smallest volume. LARS_N calibrates the normal patient to the 39%
-// (95% CI 38–41) that Pathan 2017 found across 2,542 healthy subjects.
+// of ventricular systole relative to its smallest volume. LARS_N calibrates the reference simulation of the
+// normal patient (see the reference values below) to the 39% (95% CI 38–41) that Pathan 2017 found across 2,542
+// healthy subjects; the normal patient as displayed reads 40%.
 export const LARS_N = 39;
 const LA_SCALE = 0.7;            // echo LA volume per model LA volume (the model atrium holds more than an echo LA)
 
@@ -65,8 +66,13 @@ const LA_SCALE = 0.7;            // echo LA volume per model LA volume (the mode
 const ATRIUM = { laPiso: 80, laKej: 0.0015, pvSleeve: 3, aDur: 0.14, mvInert: MV_INERT, baseTrack: 1, baseAlpha: 0.3, pcdAtrial: 0.25 };
 const G1 = { ...ATRIUM, pvSleeve: 9, tau: 0.065, lvBeta: 0.033, lvA: 0.24, lvEes: 2.8, lvMass: 1.2, laV0: 16, laEmax: 4.8, laEmin: 0.2, baseAlpha: 0.2,
   vStressed: 650, svr: 1.15, cSys: 1.0 };
+// The pericardium over the atria follows a share of the ventricular volume change (engine pcdAtrial): 0.25 in
+// grades I–IV and 0.5 in the normal patient. Neither was measured. With 0.25, a liter of fluid lowers the systolic
+// fraction of pulmonary venous flow in the grades with dysfunction (Kuecherer 1990); with 0.5 the systolic and
+// the diastolic flow integral of the normal patient both rise (Spinelli 2002) and the ratio of the two rises
+// slightly, far less than in dogs (Hoit 1993).
 export const GRADES = [
-  { id: 0, key: 'g0', roman: '0', label: 'Normal diastolic function', short: 'Normal', params: { ...ATRIUM, mvArea: MV_AREA, laEmax: 1.8, pvSleeve: 9 },
+  { id: 0, key: 'g0', roman: '0', label: 'Normal diastolic function', short: 'Normal', params: { ...ATRIUM, mvArea: MV_AREA, laEmax: 1.8, pvSleeve: 9, pcdAtrial: 0.5 },
     text: 'Relaxation and chamber stiffness are normal. Most LV filling occurs in early diastole, driven by the suction gradient of relaxation, so that E exceeds A and lateral e′ is normal.' },
   { id: 1, key: 'g1', roman: 'I', label: 'Grade I: impaired relaxation', short: 'Grade I', params: { ...G1, mvArea: MV_AREA },
     text: 'Impaired relaxation at a normal filling pressure. With τ near 70 ms, LV pressure is still falling at mitral valve opening, the early transmitral gradient narrows and E declines, while a stronger atrial kick raises A; E/A falls below 0.8 and the deceleration time lengthens. Mean LA pressure remains normal at rest.' },
@@ -314,11 +320,15 @@ export function echo(r) {
   return out;
 }
 // Reference values measured on the normal patient: the volume the atrium moves into the LV (for a′), the
-// LV transmural pressure at mitral valve opening that lengthening load is measured against, the scale that
-// puts the normal LA reservoir strain at 39%, and the pulmonary venous orifice that turns flow into velocity.
+// LV transmural pressure at mitral valve opening that lengthening load is measured against, the scale for LA
+// reservoir strain, and the pulmonary venous orifice that turns flow into velocity.
+// The references are measured with the pericardial share of the other grades (ATRIUM.pcdAtrial), so that the
+// larger share given to the normal ventricle changes the normal patient alone and leaves the annular velocities,
+// the strain and the venous velocities of grades I–IV as they were. With its own share the normal patient reads
+// a reservoir strain of 40% and a peak systolic pulmonary venous velocity of 63 cm/s.
 let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
 {
-  const r = simulate(GRADES[0].params);
+  const r = simulate({ ...GRADES[0].params, pcdAtrial: ATRIUM.pcdAtrial });
   lagVenous([r]);
   const { t, Qmv, aAct, Plv, Vla, Qla } = r.rec, n = t.length;
   let v = 0;
@@ -329,7 +339,7 @@ let AVOL_N = 1, PMVO_N = 9.6, LARS_SCALE = 0.5, PV_AREA_N = 1;
   PMVO_N = (iMVO >= 0 ? Plv[iMVO] : r.lv.EDP) - (r.params.ppl || 0);
   const laMax = Math.max(...Vla), laMin = Math.min(...Vla);
   LARS_SCALE = LARS_N / (100 * (laMax - laMin) / laMax);
-  // peak systolic pulmonary venous velocity of 55 cm/s in the normal
+  // peak systolic pulmonary venous velocity of 55 cm/s in the reference simulation
   PV_AREA_N = Math.max(...Qla.slice(0, iMVO >= 0 ? iMVO : n)) / 55;
 }
 // The pulmonary venous Doppler display divides by the same area, so a velocity on the image equals the readout.

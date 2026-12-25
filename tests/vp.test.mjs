@@ -143,7 +143,7 @@ for (const p of PATIENTS) {
     c[0].LAP - S.septicCM.ino.LAP > 0 && c[0].LAP - S.septicCM.ino.LAP < 1 && S.septicCM.ino.EVp < c[0].EVp, `${c[0].LAP.toFixed(2)} → ${S.septicCM.ino.LAP.toFixed(2)}`);
   // limitations
   q('dilated ventricle Vp as found', h[0].Vp, 38, 0.5);
-  q('normal ventricle Vp', base('normal').Vp, 70, 0.5);
+  q('normal ventricle Vp', base('normal').Vp, 69, 0.5);
   q('dilated ventricle E as found', h[0].E, 74, 0.5);
   q('dilated ventricle E with the inotrope', S.hfref.ino.E, 89, 0.5);
   q('dilated ventricle LAP as found', h[0].LAP, 14, 0.5);

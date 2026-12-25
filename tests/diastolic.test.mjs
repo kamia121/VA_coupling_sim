@@ -90,11 +90,11 @@ for (const [g, rate] of [[4, 110], [4, 150], [2, 110], [3, 130], [0, 150]]) {
 }
 
 // ---------- reference-patient values (grade table, simulator and question explanations) ----------
-q('normal E', e[0].E, 86, 0.6); q('normal A', e[0].A, 75, 0.6); q('normal E/A', e[0].EA, 1.15, 0.006); q('normal DT', e[0].DT, 223, 0.6);
-q('normal e′', e[0].ep, 11.9, 0.06); q('normal E/e′', e[0].Eep, 7.3, 0.06); q('normal LAP', O[0].LAP, 7, 0.5);
+q('normal E', e[0].E, 86, 0.6); q('normal A', e[0].A, 79, 0.6); q('normal E/A', e[0].EA, 1.10, 0.006); q('normal DT', e[0].DT, 222, 0.6);
+q('normal e′', e[0].ep, 11.8, 0.06); q('normal E/e′', e[0].Eep, 7.3, 0.06); q('normal LAP', O[0].LAP, 7, 0.5);
 q('grade I τ', e[1].tauMs, 68, 0.6); q('normal τ', e[0].tauMs, 36, 0.6);
 q('grade I E', e[1].E, 74, 0.6); q('grade I A', e[1].A, 105, 0.6); q('grade I E/A', e[1].EA, 0.71, 0.006);
-q('normal IVRT', e[0].IVRT, 101, 0.6); q('grade I IVRT', e[1].IVRT, 186, 0.6); q('grade I e′', e[1].ep, 6.4, 0.06); q('grade I LAP', O[1].LAP, 8, 0.5);
+q('normal IVRT', e[0].IVRT, 102, 0.6); q('grade I IVRT', e[1].IVRT, 186, 0.6); q('grade I e′', e[1].ep, 6.4, 0.06); q('grade I LAP', O[1].LAP, 8, 0.5);
 q('grade II LAP', O[2].LAP, 15, 0.5); q('grade II E/A', e[2].EA, 1.51, 0.006); q('grade II e′', e[2].ep, 6.4, 0.06); q('grade II E/e′', e[2].Eep, 14.3, 0.06); q('grade II DT', e[2].DT, 161, 0.6);
 q('grade II LAVI', e[2].LAVI, 39, 0.6); q('grade II −1.5 L LAP', D[2].LAP, 6, 0.5); q('grade II −1.5 L E/A', D[2].echo.EA, 0.77, 0.006);
 q('grade III E/A', e[3].EA, 2.77, 0.006); q('grade III DT', e[3].DT, 130, 0.6); q('grade III LAP', O[3].LAP, 19, 0.5); q('grade III −1.5 L E/A', D[3].echo.EA, 1.55, 0.006);
@@ -103,12 +103,12 @@ q('grade IV mPAP', O[4].mPAP, 38, 0.5); q('grade IV LAP', O[4].LAP, 29, 0.5); q(
 q('grade III Nagueh estimate', e[3].pcwpNagueh, 21, 0.5); q('grade IV Nagueh estimate', e[4].pcwpNagueh, 23, 0.5);
 q('grade I Nagueh estimate', e[1].pcwpNagueh, 16, 0.5); q('grade III lateral E/e′', e[3].Eep, 15.4, 0.06); q('grade IV lateral E/e′', e[4].Eep, 17.2, 0.06);
 q('LAP rise 1 L, normal', T[0].lap1000, 5.42, 0.06); q('LAP rise 1 L, grade IV', T[4].lap1000, 7.5, 0.06);
-q('CO gain 500 mL, normal', T[0].co500, 0.08, 0.006); q('CO gain 500 mL, grade I', T[1].co500, 0.17, 0.006); q('CO gain 500 mL, grade II', T[2].co500, -0.04, 0.006);
+q('CO gain 500 mL, normal', T[0].co500, 0.09, 0.006); q('CO gain 500 mL, grade I', T[1].co500, 0.17, 0.006); q('CO gain 500 mL, grade II', T[2].co500, -0.04, 0.006);
 q('CO gain 500 mL, grade III', T[3].co500, -0.054, 0.006); q('CO gain 500 mL, grade IV', T[4].co500, -0.039, 0.006);
 q('LAP fall 1 L removed, grade III', -T[3].lapDiur, 7.2, 0.06); q('LAP fall 1 L removed, grade IV', -T[4].lapDiur, 9.8, 0.06);
 q('CO fall 1 L removed, grade III', -T[3].coDiur, 0.053, 0.006); q('CO fall 1 L removed, grade IV', -T[4].coDiur, 0.049, 0.006);
-q('CO fall 1 L removed, grade I', -T[1].coDiur, 1.53, 0.006); q('CO fall 1 L removed, normal', -T[0].coDiur, 1.11, 0.006);
-q('window normal', T[0].window, 2610, 10); q('window normal lo', T[0].winLo, -620, 10); q('window normal hi', T[0].winHi, 1990, 5);
+q('CO fall 1 L removed, grade I', -T[1].coDiur, 1.53, 0.006); q('CO fall 1 L removed, normal', -T[0].coDiur, 1.13, 0.006);
+q('window normal', T[0].window, 2610, 10); q('window normal lo', T[0].winLo, -620, 10); q('window normal hi', T[0].winHi, 2000, 5);
 q('window grade I', T[1].window, 2250, 10); q('window grade II', T[2].window, 1760, 10);
 q('window grade III', T[3].window, 1310, 10); q('window grade III lo', T[3].winLo, -1500, 10); q('window grade III hi', T[3].winHi, -190, 5);
 q('window grade IV', T[4].window, 450, 10); q('window grade IV lo', T[4].winLo, -1600, 10); q('window grade IV hi', T[4].winHi, -1150, 5);
@@ -132,7 +132,7 @@ q('surge LAP, normal', T[0].surgeLAP, 3.4, 0.06); q('surge LAP, grade II', T[2].
   check('AF rule: two primary findings go to strain and S/D', lapAf2025(two).afLap === 'normal' && lapAf2025({ ...two, LARS: 12 }).afLap === 'indeterminate' && lapAf2025({ ...two, LARS: 12, SD: 0.6 }).afLap === 'raised');
   check('AF rule in the model: grade IV raised, normal ventricle normal', lapAf2025(af(4, 90).echo).afLap === 'raised' && lapAf2025(af(0, 90).echo).afLap === 'normal');
 }
-q('AF 130 CO, normal', T[0].af130CO, -3, 0.6); q('AF 130 LAP, normal', T[0].af130LAP, 3.87, 0.06);
+q('AF 130 CO, normal', T[0].af130CO, -3, 0.6); q('AF 130 LAP, normal', T[0].af130LAP, 3.99, 0.06);
 q('AF 130 CO, grade I', T[1].af130CO, -30, 0.6); q('AF 130 LAP, grade I', T[1].af130LAP, 8.44, 0.06);
 q('AF 130 CO, grade II', T[2].af130CO, -17, 0.6); q('AF 130 LAP, grade II', T[2].af130LAP, 6.74, 0.06);
 q('AF 110 CO, grade III', T[3].af110CO, 0, 0.6); q('AF 110 CO, grade IV', T[4].af110CO, 0, 0.6);
@@ -219,21 +219,24 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   const m = readout(solveCond(GRADES[1].params, { vol: -1000 })).echo;
   check('fusion: grade I after 1 L removed has merged E and A, E/A not measured, not graded', m.merged && Number.isNaN(m.EA) && m.grade === null);
   check('fusion: the reference patients as found are not merged', e.every((x) => !x.merged));
-  q('limitations: normal LAVI', e[0].LAVI, 23, 0.5);
+  q('limitations: normal LAVI', e[0].LAVI, 25, 0.5);
   // pulmonary venous flow (limitations text of diastolic.html)
   check('pulmonary veins: S/D above 1 in the normal ventricle and grade I, below 1 in grades III–IV', e[0].SD > 1 && e[1].SD > 1 && e[3].SD < 1 && e[4].SD < 1, e.map((x) => f2(x.SD)).join(' '));
-  q('limitations: normal S/D', e[0].SD, 1.06, 0.006);
-  // With the pericardium over the atria following a share of the ventricular volume change (pcdAtrial), an acute
-  // volume load lowers the systolic fraction in four of the five grades (Kuecherer 1990), S moves with cardiac output
-  // in every grade and D follows mitral E in four (Nishimura 1990).
+  q('limitations: normal S/D', e[0].SD, 1.36, 0.006);
+  check('limitations: normal S and D within 1 SD of 71 ± 9 and 38 ± 9 cm/s, the adults of 50 years or older (Klein 1994)', Math.abs(e[0].S / PV_AREA - 71) < 9 && Math.abs(e[0].D / PV_AREA - 38) < 9, `${(e[0].S / PV_AREA).toFixed(1)} ${(e[0].D / PV_AREA).toFixed(1)}`);
+  // With the pericardium over the atria following a share of the ventricular volume change (pcdAtrial, 0.25 in
+  // grades I–IV), an acute volume load lowers the systolic fraction in grades I, III and IV (Kuecherer 1990), S moves
+  // with cardiac output in every grade and D follows mitral E in four of the five (Nishimura 1990). With a share of
+  // 0.5 the normal ventricle gains systolic and diastolic inflow together (Spinelli 2002).
   { const wetSol = [0, 1, 2, 3, 4].map((g) => solveCond(GRADES[g].params, { vol: 1000 })), wetE = wetSol.map((x) => readout(x).echo), wet = wetE.map((x) => x.SD);
-    q('limitations: normal S/D after 1 L', wet[0], 0.88, 0.006);
-    check('limitations: 1 L lowers S/D in the normal ventricle and grades II–IV and leaves grade I within 0.01', [0, 2, 3, 4].every((g) => wet[g] < e[g].SD - 0.02) && Math.abs(wet[1] - e[1].SD) < 0.01, wet.map(f2).join(' '));
+    q('limitations: normal S/D after 1 L', wet[0], 1.37, 0.006);
+    check('limitations: 1 L lowers S/D in grades II–IV, leaves grade I within 0.01 and the normal ventricle within 0.02', [2, 3, 4].every((g) => wet[g] < e[g].SD - 0.02) && Math.abs(wet[1] - e[1].SD) < 0.01 && Math.abs(wet[0] - e[0].SD) < 0.02, wet.map(f2).join(' '));
     check('simulator note: S/D falls by 0.03 to 0.08 in grades II–IV for a rise in mean LA pressure of 6 to 7 mmHg', [2, 3, 4].every((g) => { const d = e[g].SD - wet[g], l = Math.round(readout(wetSol[g]).LAP - O[g].LAP); return d > 0.025 && d < 0.085 && l >= 6 && l <= 7; }), [2, 3, 4].map((g) => f2(e[g].SD - wet[g])).join(' '));
-    // In the normal ventricle D rises with mitral E and S follows cardiac output, which rises by 1%
-    q('limitations: normal S (cm/s)', e[0].S / PV_AREA, 55, 0.6); q('limitations: normal S after 1 L (cm/s)', wetE[0].S / PV_AREA, 56, 0.6);
-    q('limitations: normal D (cm/s)', e[0].D / PV_AREA, 52, 0.6); q('limitations: normal D after 1 L (cm/s)', wetE[0].D / PV_AREA, 63, 0.6);
-    check('limitations: 1 L raises mitral E and D in the normal ventricle while S changes by less than 1 cm/s', wetE[0].E > e[0].E + 20 && wetE[0].D > e[0].D && Math.abs(wetE[0].S - e[0].S) / PV_AREA < 1);
+    // In the normal ventricle S and D rise together with mitral E
+    q('limitations: normal S (cm/s)', e[0].S / PV_AREA, 63, 0.6); q('limitations: normal S after 1 L (cm/s)', wetE[0].S / PV_AREA, 69, 0.6);
+    q('limitations: normal D (cm/s)', e[0].D / PV_AREA, 46, 0.6); q('limitations: normal D after 1 L (cm/s)', wetE[0].D / PV_AREA, 51, 0.6);
+    check('limitations: 1 L raises mitral E, S and D in the normal ventricle', wetE[0].E > e[0].E + 20 && wetE[0].D > e[0].D + 3 && wetE[0].S > e[0].S + 3);
+    q('limitations: normal mean LA pressure (mmHg)', O[0].LAP, 7, 0.5); q('limitations: normal mean LA pressure after 1 L (mmHg)', readout(wetSol[0]).LAP, 12, 0.5);
     q('limitations: rise in cardiac output with 1 L in the normal ventricle (%)', (readout(wetSol[0]).CO / O[0].CO - 1) * 100, 1, 0.5);
     { const W = wetSol.map((x) => readout(x)), dCO = W.map((x, g) => (x.CO / O[g].CO - 1) * 100), dS = wetE.map((x, g) => (x.S - e[g].S) / PV_AREA), dD = wetE.map((x, g) => (x.D - e[g].D) / PV_AREA);
       check('limitations: with 1 L, S moves with cardiac output in every grade (both rise in the normal ventricle and grade I, both fall in grades II–IV)', [0, 1].every((g) => dS[g] > 0 && dCO[g] > 0) && [2, 3, 4].every((g) => dS[g] < 0 && dCO[g] < 0), dS.map((v) => v.toFixed(1)).join(' ') + ' | ' + dCO.map((v) => v.toFixed(1)).join(' '));
@@ -253,19 +256,26 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
     const integ = (sol) => { const r = sol.r, R = r.rec, iMVO = R.Qmv.findIndex((v, i) => v > 0 && R.t[i] > r.tEs); let sv = 0, dv = 0;
       for (let i = 0; i < R.t.length; i++) { const v = Math.max(0, R.Qla[i]); if (i < iMVO) sv += v; else if (R.aAct[i] <= 0.02) dv += v; } return [sv, dv]; };
     { const i0 = integ(solveCond(GRADES[0].params)), i1 = integ(wetSol[0]);
-      check('limitations: with 1 L the systolic flow integral of the normal ventricle changes by less than 1% and the diastolic integral rises by 17%', Math.abs(i1[0] / i0[0] - 1) < 0.01 && Math.round((i1[1] / i0[1] - 1) * 100) === 17, `${((i1[0] / i0[0] - 1) * 100).toFixed(1)}% ${((i1[1] / i0[1] - 1) * 100).toFixed(1)}%`);
-      check('limitations: the ratio of the systolic to the diastolic integral of the normal ventricle falls from 1.21 to 1.04 with 1 L', (i0[0] / i0[1]).toFixed(2) === '1.21' && (i1[0] / i1[1]).toFixed(2) === '1.04', `${(i0[0] / i0[1]).toFixed(3)} ${(i1[0] / i1[1]).toFixed(3)}`); }
+      check('limitations: with 1 L the systolic flow integral of the normal ventricle rises by 9% and the diastolic integral by 6%', Math.round((i1[0] / i0[0] - 1) * 100) === 9 && Math.round((i1[1] / i0[1] - 1) * 100) === 6, `${((i1[0] / i0[0] - 1) * 100).toFixed(1)}% ${((i1[1] / i0[1] - 1) * 100).toFixed(1)}%`);
+      check('limitations: the ratio of the systolic to the diastolic integral of the normal ventricle rises from 1.58 to 1.63 with 1 L', (i0[0] / i0[1]).toFixed(2) === '1.58' && (i1[0] / i1[1]).toFixed(2) === '1.63', `${(i0[0] / i0[1]).toFixed(3)} ${(i1[0] / i1[1]).toFixed(3)}`);
+      // README: with the share of the other grades (0.25) the normal patient's systolic integral changes by less than 1%
+      // and the ratio falls from 1.21 to 1.04; with no share (0) the ratio falls, so the rise comes from the pericardial term
+      const alt = (pa) => { const P = { ...GRADES[0].params, pcdAtrial: pa }; return [integ(solveCond(P)), integ(solveCond(P, { vol: 1000 }))]; };
+      const [q0, q1] = alt(0.25), [z0, z1] = alt(0);
+      check('README: with a share of 0.25 the normal systolic integral changes by less than 1% and the ratio falls from 1.21 to 1.04', Math.abs(q1[0] / q0[0] - 1) < 0.01 && (q0[0] / q0[1]).toFixed(2) === '1.21' && (q1[0] / q1[1]).toFixed(2) === '1.04', `${(q0[0] / q0[1]).toFixed(3)} ${(q1[0] / q1[1]).toFixed(3)}`);
+      check('limitations: with no share of the ventricular volume change the normal ratio of the integrals falls with 1 L', z1[0] / z1[1] < z0[0] / z0[1] - 0.1, `${(z0[0] / z0[1]).toFixed(2)} ${(z1[0] / z1[1]).toFixed(2)}`); }
     // README: the pericardial pressure over the ventricles falls with ejection and rises with filling, and its
     // swing over the beat grows after a volume load
     const swing = (sol) => Math.max(...sol.r.rec.Ppcd) - Math.min(...sol.r.rec.Ppcd);
-    q('README: pericardial pressure swing in the normal patient (mmHg)', swing(solveCond(GRADES[0].params)), 1.3, 0.06); q('README: the same after 1 L (mmHg)', swing(wetSol[0]), 4.9, 0.06);
+    q('README: pericardial pressure swing in the normal patient (mmHg)', swing(solveCond(GRADES[0].params)), 1.4, 0.06); q('README: the same after 1 L (mmHg)', swing(wetSol[0]), 4.9, 0.06);
     check('limitations: the pericardial pressure swing over the beat grows with 1 L in every grade, and falls from end-diastole to end-systole',
       wetSol.every((x, g) => swing(x) > swing(solveCond(GRADES[g].params)) + 1 && x.r.rec.Ppcd[Math.round(x.r.tEs / x.r.dt)] < x.r.rec.Ppcd[0]));
-    check('limitations: 1 L lowers the systolic fraction in the normal ventricle and grades I, III and IV, and 1 L removed raises it in every grade', [0, 1, 3, 4].every((g) => f2(fr1[g]) < f2(fr0[g])) && frDry.every((v, g) => f2(v) > f2(fr0[g])), fr0.map(f2).join(' ') + ' → ' + fr1.map(f2).join(' ') + ' | ' + frDry.map(f2).join(' '));
+    check('limitations: 1 L lowers the systolic fraction in grades I, III and IV, and 1 L removed raises it in every grade', [1, 3, 4].every((g) => f2(fr1[g]) < f2(fr0[g])) && frDry.every((v, g) => f2(v) > f2(fr0[g])), fr0.map(f2).join(' ') + ' → ' + fr1.map(f2).join(' ') + ' | ' + frDry.map(f2).join(' '));
     check('limitations: in grade II the systolic fraction reads 0.50 before and after 1 L', f2(fr0[2]) === '0.50' && f2(fr1[2]) === '0.50', `${fr0[2].toFixed(3)} ${fr1[2].toFixed(3)}`);
     check('limitations: in grade I the systolic fraction falls from 0.67 to 0.59 with 1 L', f2(fr0[1]) === '0.67' && f2(fr1[1]) === '0.59', `${fr0[1].toFixed(3)} ${fr1[1].toFixed(3)}`);
-    q('limitations: share of the ventricular volume change followed by the pericardium over the atria', GRADES[0].params.pcdAtrial, 0.25, 0);
-    check('limitations: the same share in every grade', GRADES.every((g) => g.params.pcdAtrial === 0.25)); }
+    q('limitations: share of the ventricular volume change followed by the pericardium over the atria, normal ventricle', GRADES[0].params.pcdAtrial, 0.5, 0);
+    check('limitations: the share is one quarter in grades I–IV', GRADES.slice(1).every((g) => g.params.pcdAtrial === 0.25));
+    q('README: normal LA reservoir strain (%)', e[0].LARS, 40, 0.5); }
   check('limitations: S/D as the table shows it, 0.90 in grade II, 0.45 in grade III and 0.39 in grade IV', [2, 3, 4].map((g) => e[g].SD.toFixed(2)).join() === '0.90,0.45,0.39', [2, 3, 4].map((g) => e[g].SD.toFixed(3)).join(' '));
   check('limitations: grades III and IV meet the 2025 S/D cutoff of 0.67 or less', e.map((x) => x.SD <= CUT25.SD).join() === 'false,false,false,true,true');
   check('limitations: S/D is below 1 in grade II and above the 2025 cutoff', e[2].SD < 1 && e[2].SD > CUT25.SD);
@@ -306,7 +316,7 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
     let i1 = 0; for (let i = 0; i <= iEj; i++) if (Qla[i] > Qla[i1]) i1 = i;
     const later = Math.max(...Qla.slice(iEj + Math.round(0.02 / r.dt), iMVO));
     q('limitations: junction inflow spike after the QRS (ms)', t[i1] * 1000, 28, 0.6);
-    q('README: spike relative to the systolic wave after it', Qla[i1] / later, 1.4, 0.06);
+    q('README: spike relative to the systolic wave after it', Qla[i1] / later, 1.3, 0.06);
     const lagged = solveCond(GRADES[0].params).r.rec.Qla, top = Math.max(...lagged.slice(0, iMVO));
     check('pulmonary veins: with the lag the normal systolic wave peaks during ejection', lagged.indexOf(top) > iEj); }
 }
@@ -314,7 +324,7 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
 // ---------- numbers added with the mitral inertance, the new e′ and the 2025 algorithm ----------
 {
   const p = O.map((_, g) => readout(solveCond(GRADES[g].params, { vol: 1000 })).echo);
-  q('simulator text: normal e′ with 1 L', p[0].ep, 13.9, 0.06); q('simulator text: grade II e′ with 1 L', p[2].ep, 6.4, 0.06);
+  q('simulator text: normal e′ with 1 L', p[0].ep, 13.7, 0.06); q('simulator text: grade II e′ with 1 L', p[2].ep, 6.4, 0.06);
   q('simulator text: grade II average E/e′', e[2].EepAvg, 15.9, 0.06); q('simulator text: grade II average E/e′ with 1 L', p[2].EepAvg, 17.9, 0.06);
   check('simulator text: lateral E/e′ rises by less than 1 with 1 L in the normal ventricle', p[0].Eep - e[0].Eep > 0 && p[0].Eep - e[0].Eep < 1, f2(p[0].Eep - e[0].Eep));
   q('limitations: rise in average E/e′ with 1 L in the normal ventricle', p[0].EepAvg - e[0].EepAvg, 0.9, 0.06);
@@ -333,15 +343,15 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
   q('limitations: grade IV Ar − A (ms)', e[4].arMinusA, 16, 0.6);
   check('limitations: atrial reversal outlasts A by 2 ms or less in grades 0–III', [0, 1, 2, 3].every((g) => e[g].arMinusA <= 2), e.map((x) => x.arMinusA.toFixed(1)).join(' '));
   q('limitations: grade III L wave', e[3].Lwave, 3, 0.6); q('limitations: grade IV L wave', e[4].Lwave, 10, 0.6);
-  q('limitations: normal atrial reversal velocity', e[0].arPeak, 22, 0.6); q('limitations: grade I atrial reversal velocity', e[1].arPeak, 23, 0.6);
+  q('limitations: normal atrial reversal velocity', e[0].arPeak, 24, 0.6); q('limitations: grade I atrial reversal velocity', e[1].arPeak, 23, 0.6);
   q('limitations: grade III atrial reversal velocity', e[3].arPeak, 15, 0.6);
   check('limitations: atrial reversal 15–26 cm/s in grades I–IV', [1, 2, 3, 4].every((g) => e[g].arPeak > 14.5 && e[g].arPeak < 26.5) && Math.round(Math.min(...[1, 2, 3, 4].map((g) => e[g].arPeak))) === 15 && Math.round(Math.max(...[1, 2, 3, 4].map((g) => e[g].arPeak))) === 26, e.map((x) => x.arPeak.toFixed(1)).join(' '));
   // The pulmonary venous image and the readout share one area: the deepest reversal during atrial contraction on the
-  // displayed trace (Qla / PV_AREA) is the quoted atrial reversal velocity, and the normal systolic peak is 55 cm/s.
+  // displayed trace (Qla / PV_AREA) is the quoted atrial reversal velocity, and the normal systolic peak is 63 cm/s.
   const recs = [0, 1, 2, 3, 4].map((g) => solveCond(GRADES[g].params).r.rec);
   const onScreen = (g) => { const { Qla, aAct } = recs[g]; let m = 0; for (let i = 0; i < Qla.length; i++) if (aAct[i] > 0.02) m = Math.max(m, -Qla[i] / PV_AREA); return m; };
   check('pulmonary vein image: atrial reversal on the trace equals the readout in every grade', [0, 1, 2, 3, 4].every((g) => Math.abs(onScreen(g) - e[g].arPeak) < 0.05));
-  q('pulmonary vein image: normal systolic peak (cm/s)', Math.max(...recs[0].Qla) / PV_AREA, 55, 1);
+  q('pulmonary vein image: normal systolic peak (cm/s)', Math.max(...recs[0].Qla) / PV_AREA, 63, 0.6);
   // Pulmonary venous inflow does not reverse between S and D. The AV plane follows LV volume (engine baseTrack),
   // so it stays down through isovolumic relaxation and atrial capacity is returned as the ventricle fills; inflow
   // falls to a minimum at mitral valve opening (Appleton 1997). The minimum is taken from aortic valve closure
@@ -355,12 +365,12 @@ check('grades III–IV sit in the cold, wet subset at rest (stated in the limits
     let m = Infinity; for (let i = iAVC; i <= iD; i++) m = Math.min(m, Qla[i]); return m / PV_AREA; };
   const troughs = [0, 1, 2, 3, 4].map((g) => sdMin(solveCond(GRADES[g].params).r));
   check('pulmonary veins: no reversal between S and D in any grade as found', troughs.every((v) => v >= 0), troughs.map((v) => v.toFixed(1)).join(' '));
-  q('limitations: S–D minimum in the normal ventricle (cm/s)', troughs[0], 13, 0.6);
+  q('limitations: S–D minimum in the normal ventricle (cm/s)', troughs[0], 11, 0.6);
   const loaded = [{ vol: 1000 }, { breath: 'sbt' }].flatMap((c) => [0, 1, 2, 3, 4].map((g) => sdMin(solveCond(GRADES[g].params, c).r)));
   check('pulmonary veins: the S–D minimum stays above −5 cm/s with 1 L given and in the breathing trial', loaded.every((v) => v > -5), loaded.map((v) => v.toFixed(1)).join(' '));
-  check('limitations: the S–D minimum changes by less than 1.5 cm/s after 1 L of fluid in every grade (the deeper minimum of Appleton 1997 is not reproduced)', troughs.every((v, g) => Math.abs(loaded[g] - v) < 1.5), troughs.map((v, g) => (loaded[g] - v).toFixed(1)).join(' '));
+  check('limitations: after 1 L of fluid the S–D minimum rises by 4 cm/s in the normal ventricle and changes by less than 1.5 cm/s in grades I–IV (the deeper minimum of Appleton 1997 is not reproduced)', Math.round(loaded[0] - troughs[0]) === 4 && [1, 2, 3, 4].every((g) => Math.abs(loaded[g] - troughs[g]) < 1.5), troughs.map((v, g) => (loaded[g] - v).toFixed(1)).join(' '));
   // README: with the engine's default (the gain scaled by activation, 0.4 mL per mL) the normal patient's inflow reverses
-  q('README: S–D reversal in the normal patient without baseTrack (cm/s)', -sdMin(solveCond({ ...GRADES[0].params, baseTrack: 0, baseAlpha: 0.4 }).r), 10, 0.6);
+  q('README: S–D reversal in the normal patient without baseTrack (cm/s)', -sdMin(solveCond({ ...GRADES[0].params, baseTrack: 0, baseAlpha: 0.4 }).r), 17, 0.6);
   q('README: baseAlpha in the normal patient', GRADES[0].params.baseAlpha, 0.30, 0); q('README: baseAlpha in grade III', GRADES[3].params.baseAlpha, 0.18, 1e-12); q('README: baseAlpha in grade IV', GRADES[4].params.baseAlpha, 0.16, 0);
   check('README: baseAlpha 0.20 in grades I and II', GRADES[1].params.baseAlpha === 0.2 && GRADES[2].params.baseAlpha === 0.2);
   const simSrc = readFileSync(new URL('../site/js/diastsim.js', import.meta.url), 'utf8');
