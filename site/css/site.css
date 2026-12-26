@@ -174,10 +174,10 @@ details.panel summary { cursor: pointer; font-weight: 600; }
 .handle { cursor: grab; outline: none; }
 .handle .hit { fill: transparent; }
 .handle .knob { fill: var(--mon-bg); stroke: var(--mon-current); stroke-width: 2.5; transition: r 0.15s; }
-.handle:hover .knob, .handle:focus .knob { stroke: #fff; r: 9.5; }
+.handle:hover .knob, .handle:focus .knob { stroke: var(--mon-text); r: 9.5; }
 .dragging, .dragging .handle { cursor: grabbing; }
-.beat-cursor { fill: #fff; stroke: var(--mon-current); stroke-width: 2; filter: drop-shadow(0 0 5px var(--mon-current)); pointer-events: none; }
-.t-cursor { stroke: #fff; stroke-opacity: 0.5; stroke-width: 1.5; pointer-events: none; }
+.beat-cursor { fill: var(--mon-text); stroke: var(--mon-current); stroke-width: 2; filter: drop-shadow(0 0 5px var(--mon-current)); pointer-events: none; }
+.t-cursor { stroke: var(--mon-text); stroke-opacity: 0.5; stroke-width: 1.5; pointer-events: none; }
 
 .give-sliders .slider.dose { margin-bottom: 6px; }
 .give-sliders .hint { min-height: 1.2em; }
@@ -216,7 +216,7 @@ details.panel summary { cursor: pointer; font-weight: 600; }
 .seg { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .seg button { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.78rem; background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-radius: 0; padding: 4px 11px; cursor: pointer; transition: border-color 0.12s, background 0.12s, color 0.12s; }
 .seg button[aria-pressed="true"] { background: var(--trace-paw); border-color: var(--trace-paw); color: var(--on-accent); }
-/* Controls and links on the dark monitor panels, which stay dark in the light theme. */
+/* Controls and links on the monitor panels. */
 .monitor .seg button:not([aria-pressed="true"]) { color: var(--mon-text); border-color: var(--mon-border); }
 .monitor .seg button:not([aria-pressed="true"]):hover { border-color: var(--mon-current); }
 .monitor a { color: var(--mon-current); }
@@ -228,7 +228,7 @@ details.panel summary { cursor: pointer; font-weight: 600; }
 .acq { display: grid; grid-template-columns: clamp(260px, 26vw, 308px) minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 12px; }
 .view svg { width: 100%; height: auto; display: block; background: var(--mon-bg); border-radius: 0; border: 1px solid var(--mon-border); }
 .view .vt { font-size: 13px; font-weight: 500; fill: var(--mon-text); text-anchor: middle; }
-.view .vc { stroke: #FFD175; stroke-width: 1.9; stroke-dasharray: 4 3; }
+.view .vc { stroke: var(--sch-cursor); stroke-width: 1.9; stroke-dasharray: 4 3; }
 .steps { margin: 0; padding-left: 1.2em; font-size: 0.93rem; }
 .steps li { margin-bottom: 4px; }
 .steps b { color: var(--trace-paw); margin-right: 4px; }
@@ -377,14 +377,14 @@ body[data-view="both"] .pv2 { display: block; }
 body[data-view="both"] .sim2 { grid-template-columns: minmax(0, 1fr); }
 body[data-view="both"] .side-col { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
 body[data-view="both"] .hint-line.handles-hint:last-of-type { display: none; }
-.ev-mark circle { fill: var(--mon-bg); stroke: #fff; stroke-width: 1.8; }
-.ev-mark text, .ev-text { fill: #fff; font-size: 11px; font-weight: 600; }
-.ev-line { stroke: #fff; stroke-opacity: 0.35; stroke-dasharray: 3 3; }
+.ev-mark circle { fill: var(--mon-bg); stroke: var(--mon-text); stroke-width: 1.8; }
+.ev-mark text, .ev-text { fill: var(--mon-text); font-size: 11px; font-weight: 600; }
+.ev-line { stroke: var(--mon-text); stroke-opacity: 0.35; stroke-dasharray: 3 3; }
 .iso-band { fill: var(--mon-current); fill-opacity: 0.12; }
 .legend-flag { color: var(--flag); }
 .ev-mark text { pointer-events: none; }
 .ev-wave { fill: var(--mon-flag); font-size: 13px; font-weight: 700; font-style: italic; }
-.iso-key { display: inline-block; width: 16px; height: 10px; background: rgba(116, 176, 228, 0.28); margin-right: 4px; vertical-align: middle; }
+.iso-key { display: inline-block; width: 16px; height: 10px; background: color-mix(in srgb, var(--mon-current) 28%, transparent); margin-right: 4px; vertical-align: middle; }
 .atr-h { font-size: 0.82rem; margin: 10px 0 2px; color: var(--mon-text); font-family: "IBM Plex Mono", ui-monospace, monospace; letter-spacing: 0.03em; }
 .ph-name.iso { animation: isoPulse 0.9s ease-in-out infinite alternate; }
 .ph-sep { width: 100%; height: 0; }

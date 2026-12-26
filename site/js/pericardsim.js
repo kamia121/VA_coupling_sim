@@ -11,7 +11,7 @@ const BREATH_LIST = [
   ['ppv', 'Positive-pressure breath'],
 ];
 const CASE_LIST = Object.entries(CASES).map(([id, c]) => [id, c.label]);
-const COLORS = { art: 'var(--mon-art, #6FB59E)', gray: 'var(--mon-axis)', lv: 'var(--mon-art, #6FB59E)', rv: '#6fa8dc' };
+const COLORS = { art: 'var(--mon-art, #6FB59E)', gray: 'var(--mon-axis)', lv: 'var(--mon-art, #6FB59E)', rv: 'var(--mon-rv)' };
 
 const cache = new Map();
 function compute(caseId, breath) {

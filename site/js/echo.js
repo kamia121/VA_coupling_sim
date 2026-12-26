@@ -5,13 +5,13 @@ import { presetById } from './presets.js';
 import { addExport, header, even } from './export.js';
 import { makeSpeckle, renderFlow, sampleSweep } from './dopplerspec.js';
 import { axes, ecgRow, imageLayer, makeSector, mModeNoise, paint, renderMMode, renderSector } from './echoimage.js';
+import { tok } from './theme.js';
 
 const LVOT_D = 2.2;                        // true LVOT diameter in this lab, cm
 const NORM = simulate({});               // normal reference for the worked examples
 const TAPSE_K = 22 / NORM.rv.SV;   // mm of annular excursion per mL of RV stroke volume (normal ≈ 22 mm)
 const CASES = [['normal', 'Normal'], ['hfref', 'HFrEF'], ['septicCM', 'Septic, low Ees'], ['pahComp', 'PAH, compensated'], ['pahDecomp', 'PAH, decompensated'], ['acutePE', 'Acute PE']];
 const $ = (s) => document.querySelector(s);
-const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const reduce = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let R = null;               // current simulation
@@ -147,7 +147,7 @@ function overlay(g, x0, pw, n, top, h, curves, vmax, unit) {
 }
 
 function flagText(g, text, x, y) {
-  g.fillStyle = css('--mon-flag'); g.textAlign = 'left';
+  g.fillStyle = tok('--scr-flag'); g.textAlign = 'left';
   g.strokeStyle = '#030303'; g.lineWidth = 2.5;
   g.strokeText(text, x, y); g.fillText(text, x, y);
 }
@@ -164,7 +164,7 @@ function drawLVOT() {
     { arr: R.rec.Pla, color: OV.atr, dash: [2, 3], label: 'LA' },
   ], Math.ceil(R.hemo.SBP * 1.15 / 10) * 10, 'mmHg');
   if (st.trace.length > 1) {
-    g.strokeStyle = css('--mon-flag'); g.lineWidth = 2; g.beginPath();
+    g.strokeStyle = tok('--scr-flag'); g.lineWidth = 2; g.beginPath();
     // A slide has its own pixel scale. Leave the learner's live points intact.
     const live = off && JSON.parse($('#scr-lvot').dataset.geom);
     st.trace.forEach(([x, y], i) => {
@@ -229,7 +229,7 @@ function drawTR() {
   ], Math.ceil(Math.max(...R.rec.Prv) * 1.15 / 10) * 10, 'mmHg');
   if (st.trCal != null) {
     const y = base + (st.trCal / vmax) * ph;
-    g.strokeStyle = css('--mon-flag'); g.setLineDash([6, 4]); g.lineWidth = 1.5;
+    g.strokeStyle = tok('--scr-flag'); g.setLineDash([6, 4]); g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + pw, y); g.stroke(); g.setLineDash([]);
     g.font = '12px system-ui'; flagText(g, `${st.trCal.toFixed(2)} m/s`, x0 + 6, y - 5);
   }
@@ -269,7 +269,7 @@ function drawTAPSE() {
       const live = JSON.parse($('#scr-tap').dataset.geom);
       y = top + (y - live.top) * pxmm / live.pxmm;
     }
-    g.strokeStyle = css('--mon-flag'); g.setLineDash([6, 4]); g.lineWidth = 1.5;
+    g.strokeStyle = tok('--scr-flag'); g.setLineDash([6, 4]); g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + pw, y); g.stroke(); g.setLineDash([]);
     flagText(g, k ? 'peak systole' : 'end-diastole', x0 + pw - 90, y - 4);
   });
@@ -339,7 +339,7 @@ function drawRV() {
   g.fillStyle = '#8E9389'; g.font = '12px system-ui'; g.textAlign = 'left';
   g.fillText(`frame ${i + 1}/${n}`, 10, 18);
   ecg(g, 10, w - 20, h - 14, dpr);
-  g.fillStyle = css('--mon-flag'); g.fillRect(10 + ph * (w - 20) / 2, h - 30, 2, 24);
+  g.fillStyle = tok('--scr-flag'); g.fillRect(10 + ph * (w - 20) / 2, h - 30, 2, 24);
   rvOut();
 }
 
@@ -505,7 +505,7 @@ function echoSpec(id) {
         async frame(g, t) {
           if (x.animated) st.frame = Math.min(n - 1, Math.floor((t / 4) / R.T * n));
           off = { c: cv, w: W }; x.draw(); off = null;
-          g.fillStyle = '#111412'; g.fillRect(0, 0, W, H);
+          g.fillStyle = tok('--mon-bg'); g.fillRect(0, 0, W, H);
           header(g, W, `${x.title} · ${label}`, x.animated ? `RV volume ${R.rec.Vrv[st.frame].toFixed(0)} mL` : 'model-generated');
           g.drawImage(cv, 0, top);
         },
@@ -532,9 +532,9 @@ export function drawViews() {
     // The lateral hinge is (77,124), the TR orifice (99,124) and the LVOT axis x = 132.
     const beam = (x, y) => `<line x1="132" y1="14" x2="${x}" y2="${y}" class="vc"/>`;
     const cursor = {
-      lvot: `${beam(132, 124)}<path d="M126 121 H138 M126 127 H138" stroke="#FFD175" stroke-width="2.5"/>`,
+      lvot: `${beam(132, 124)}<path d="M126 121 H138 M126 127 H138" stroke="var(--sch-cursor)" stroke-width="2.5"/>`,
       tr: beam(78, 194),
-      tap: `${beam(48, 182)}<circle cx="77" cy="124" r="5" fill="#FFD175" stroke="#40321A" stroke-width="1.5"/>`,
+      tap: `${beam(48, 182)}<circle cx="77" cy="124" r="5" fill="var(--sch-cursor)" stroke="#40321A" stroke-width="1.5"/>`,
       rv: '',
     }[k];
     const wall = `M134 25 C152 34 186 70 190 105 Q192 120 187 133
@@ -550,29 +550,29 @@ export function drawViews() {
       aria-label="Apical ${five ? 'five' : 'four'}-chamber view. ${description} The probe is at the apical impulse. The index marker is at the 4 to 5 o’clock position, toward the patient’s left and the bed.">
       <defs>
         <radialGradient id="${id}-fan" cy=".26" r=".8">
-          <stop stop-color="#33434D"/><stop offset="1" stop-color="#172329"/>
+          <stop stop-color="var(--sch-fan-1)"/><stop offset="1" stop-color="var(--sch-fan-2)"/>
         </radialGradient>
         <linearGradient id="${id}-wall" x2=".65" y2="1">
-          <stop stop-color="#718792"/><stop offset=".5" stop-color="#B3C2C6"/><stop offset="1" stop-color="#617582"/>
+          <stop stop-color="var(--sch-wall-1)"/><stop offset=".5" stop-color="var(--sch-wall-2)"/><stop offset="1" stop-color="var(--sch-wall-3)"/>
         </linearGradient>
-        <pattern id="${id}-grain" width="24" height="24" patternUnits="userSpaceOnUse" fill="#F0F7FA">${grain}</pattern>
+        <pattern id="${id}-grain" width="24" height="24" patternUnits="userSpaceOnUse" fill="var(--sch-grain)">${grain}</pattern>
       </defs>
-      <path d="M132 14 L2 159 A195 195 0 0 0 262 159Z" fill="url(#${id}-fan)" stroke="#405059"/>
+      <path d="M132 14 L2 159 A195 195 0 0 0 262 159Z" fill="url(#${id}-fan)" stroke="var(--sch-fan-line)"/>
       <path d="M111 40 L107 36 M89 65 L85 61 M67 90 L63 86 M44 115 L40 111 M22 140 L18 136
-        M153 40 L157 36 M175 65 L179 61 M197 90 L201 86 M220 115 L224 111 M242 140 L246 136" stroke="#87999F"/>
-      <path d="${wall}" fill="url(#${id}-wall)" stroke="#CEDADC" stroke-width="1.5"/>
+        M153 40 L157 36 M175 65 L179 61 M197 90 L201 86 M220 115 L224 111 M242 140 L246 136" stroke="var(--sch-tick)"/>
+      <path d="${wall}" fill="url(#${id}-wall)" stroke="var(--sch-wall-line)" stroke-width="1.5"/>
       <path d="${wall}" fill="url(#${id}-grain)" opacity=".26"/>
-      <g fill="#101B23" stroke="#D1DFE2" stroke-width="1.2">
+      <g fill="var(--sch-cavity)" stroke="var(--sch-cavity-line)" stroke-width="1.2">
         <path d="M77 124 C61 135 53 157 70 175 C86 193 116 190 118 172 L116 124"/>
         <path d="M179 134 C195 149 189 185 162 189 ${five ? 'Q145 191 146 169 L147 134' : 'C141 192 123 183 123 166 L126 134'}"/>
-        <path d="${rv}" ${k === 'rv' ? 'fill="#246596" stroke="var(--mon-current)" stroke-width="2.4"' : ''}/>
+        <path d="${rv}" ${k === 'rv' ? 'fill="var(--sch-rv)" stroke="var(--mon-current)" stroke-width="2.4"' : ''}/>
         <path d="${lv} ${five ? root : ''}"/>
       </g>
-      <g fill="#90A5AD" stroke="#C5D4D9" stroke-width=".8">
+      <g fill="var(--sch-papillary)" stroke="var(--sch-papillary-line)" stroke-width=".8">
         <path d="M170 75 Q177 98 164 96 Q162 105 178 110 L178 96Z"/>
         <path d="M124 76 Q131 89 128 94 Q123 100 125 108Z"/>
       </g>
-      <g fill="#90A4AE" stroke="#F2F4EA" stroke-width="1.5">
+      <g fill="var(--sch-valve)" stroke="var(--sch-valve-line)" stroke-width="1.5">
         <path d="${tr ? 'M77 124 Q89 116 97 124 Q86 121 77 124 M101 124 Q110 117 116 124 Q108 121 101 124'
           : five ? 'M77 124 Q86 115 99 123 Q108 118 116 124' : 'M77 124 Q84 109 87 110 Q85 119 77 124 M116 124 Q105 119 104 107 Q113 115 116 124'}"/>
         <path d="${five ? 'M144 134 Q153 125 165 133 Q174 128 179 134 M123 134 Q127 141 124 149 M141 134 Q137 141 140 149'
@@ -584,8 +584,8 @@ export function drawViews() {
         <text x="${tr ? 104 : 91}" y="164">RA</text><text x="${five ? 165 : 155}" y="165">LA</text>
         ${five ? '<text x="132" y="170">Ao</text>' : ''}
       </g>
-      <path d="M120 2 H144 L140 12 Q132 16 124 12Z" fill="#C8D1D2"/>
-      <path d="M123 10 Q132 13 141 10" fill="none" stroke="#526471" stroke-width="2"/>
+      <path d="M120 2 H144 L140 12 Q132 16 124 12Z" fill="var(--sch-probe)"/>
+      <path d="M123 10 Q132 13 141 10" fill="none" stroke="var(--sch-probe-line)" stroke-width="2"/>
       ${cursor}
 
       <g transform="translate(199 5)">
@@ -598,7 +598,7 @@ export function drawViews() {
         <path d="M48 42 L55 49 L42 64 Q39 67 35 63 Q31 59 34 56Z" fill="#DBE5E6" stroke="#26343B"/>
         <path d="M48 42 L55 49" stroke="#FFD175" stroke-width="3"/>
         <circle cx="55" cy="49" r="2.5" fill="#FFD175" stroke="#513D19"/>
-        <path class="probe-arrow" d="M59 53 L71 65 M64 65 L71 65 L71 58" fill="none" stroke="#FFD175" stroke-width="2"/>
+        <path class="probe-arrow" d="M59 53 L71 65 M64 65 L71 65 L71 58" fill="none" stroke="var(--sch-cursor)" stroke-width="2"/>
       </g></svg>`;
   });
 }

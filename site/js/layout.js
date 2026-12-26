@@ -65,8 +65,14 @@ function header() {
   const label = () => { btn.textContent = currentTheme() === 'dark' ? 'Light' : 'Dark'; };
   btn.addEventListener('click', () => {
     const next = currentTheme() === 'dark' ? 'light' : 'dark';
-    applyTheme(next); store('vac-theme', next); label();
-    document.dispatchEvent(new CustomEvent('themechange'));
+    applyTheme(next); store('vac-theme', next); changed();
+  });
+  const changed = () => { label(); document.dispatchEvent(new CustomEvent('themechange')); };
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (!document.documentElement.hasAttribute('data-theme')) changed();
+  });
+  window.addEventListener('storage', (e) => {      // the simulator is often open in a second window
+    if (e.key === 'vac-theme') { applyTheme(e.newValue); changed(); }
   });
   label();
 }

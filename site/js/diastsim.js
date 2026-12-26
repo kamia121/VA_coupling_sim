@@ -13,6 +13,7 @@ import { drawPlot, niceMax, swatch } from './plot.js';
 import { afPeaks, annulusTraces, dopplerSweep, mitralClicks, sampleSweep, venousTraces } from './dopplerspec.js';
 import { axes, ecgRow, spectrum, zeroLine } from './echoimage.js';
 import { addExport, header, even } from './export.js';
+import { tok } from './theme.js';
 
 const $ = (s) => document.querySelector(s);
 const GCOL = ['var(--g0)', 'var(--g1)', 'var(--g2)', 'var(--g3)', 'var(--g4)'];
@@ -467,7 +468,7 @@ function echoSpec() {
       return {
         W, H, duration: 1,
         async frame(gx) {
-          gx.fillStyle = '#111412'; gx.fillRect(0, 0, W, H);
+          gx.fillStyle = tok('--mon-bg'); gx.fillRect(0, 0, W, H);
           header(gx, W, `${g.short} · ${what}`, 'model-generated');
           y = top; cvs.forEach((cv, i) => { gx.drawImage(cv, 0, y); y += hs[i] + 6; });
         },
